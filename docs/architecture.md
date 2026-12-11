@@ -197,38 +197,171 @@ Sifat **idempoten**, **fail fast** (validasi skema), dan **reprodusibel** wajib 
 ## 4. Rencana Pemrosesan Data & Strategi Caching
 
 ### 4.1 Peran DuckDB (SQL Engine)
-- Bagaimana data dibaca? (Contoh: pembacaan langsung direktori file Parquet berpartisi temporal).
-- Operasi analitik berat apa yang didelegasikan ke DuckDB? (Contoh: `SUMMARIZE`, window function running total, agregasi bulanan/wilayah).
+
+**Di pipeline (`src/pipeline.py`, tahap Transform):**
+- **Ketik ulang dan join referensi:** `TIMESTAMP_NS` → `DATE`, nama kolom baku, `LEFT JOIN ref_wilayah` untuk provinsi dan pulau.
+- **12 indikator dihitung sendiri** dengan window function. Untuk memproses tahun Y, transform membaca partisi raw Y−1 utuh sebagai konteks, lalu hanya menulis baris tahun Y. Ini membuat indikator 90 hari dan periode kering (maks 188 hari di data ini) benar di awal tahun.
+- **Aturan kualitas** dengan `CASE WHEN ... THEN 'alasan'` → `ditolak/`; `try_cast` untuk konversi tipe.
+- **Agregat:** `GROUP BY date_trunc('month', tanggal), provinsi`. Baseline per bulan kalender: `AVG(hujan) OVER (PARTITION BY provinsi, bulan)` dan `STDDEV_SAMP(...)`. Ambang ekstrem per titik: `QUANTILE_CONT(hujan_mm, 0.99) OVER (PARTITION BY grid_id)`. Hasil ditulis dengan `COPY ... TO ... (FORMAT parquet)`.
+
+**Di dashboard (`src/queries.py`, tanpa `import streamlit`, sehingga bisa diuji di notebook):**
+- Sumber data: `read_parquet('hf://datasets/<akun-hf>/agroklimat-indonesia/agregat/...')`. Repo dataset bersifat publik, sehingga tidak perlu token.
+- `bangun_filter(pulau, provinsi, bulan_awal, bulan_akhir, musim)` → `(where, params)` dengan placeholder `?`. Nilai dari widget tidak pernah disisipkan dengan f-string. Nama variabel yang dipilih pengguna (hujan / neraca air / suhu) divalidasi dengan **whitelist**.
+- Satu fungsi kueri per panel: `query_kpi`, `query_tren_bulanan`, `query_heatmap_anomali`, `query_peta_grid`, `query_seri_harian_grid`, `query_prakiraan`, `query_tabel_detail` (dengan `LIMIT`).
+- Setiap fungsi memakai `con.cursor()` agar aman lintas thread sesi pengguna.
+- Hanya kolom yang dibutuhkan yang dipilih (tanpa `SELECT *`). Hasil per kueri berkisar 10–1.000 baris (**data seukuran grafik**).
 
 ### 4.2 Peran Polars (Transformasi Data)
-- Operasi apa yang dilakukan di Polars? (Contoh: pembuatan fitur lag, moving average, dekomposisi temporal, atau pivoting).
+
+- **Di pipeline (Extract-Load):** `pl.scan_parquet` (lazy) membaca file sumber, menambahkan `_file_sumber` dan `_dimuat_pada`, lalu `sink_parquet` ke `raw/tahun=YYYY/`. Polars juga membangun tabel referensi wilayah dari `grid_points_enriched.csv` (koreksi label pulau, hitung `n_titik` per provinsi) dan menormalkan file ONI dan DMI menjadi satu tabel `indeks_iklim`.
+- **Di dashboard** (pada hasil kueri yang kecil):
+  - `rolling_mean` 3 bulan untuk menghaluskan tren.
+  - `shift(k)` untuk **korelasi dengan jeda** ONI dan DMI → anomali hujan (k = 0–6 bulan). Ini menjawab dua pertanyaan: berapa bulan setelah El Niño atau IOD positif menguat hujan di tiap pulau ikut turun, dan indeks mana yang korelasinya lebih kuat di pulau tersebut.
+  - Klasifikasi sifat hujan dari `pct_normal` (Bawah Normal < 85%, Normal 85–115%, Atas Normal > 115%, kategori yang lazim dipakai BMKG).
+  - `pivot` provinsi × bulan untuk heatmap.
+
+Pembagian kerja: **DuckDB memindai dan mengagregasi, Polars merapikan dan menurunkan metrik dari hasil yang sudah kecil.** Tidak ada `pl.read_parquet()` seluruh file di `app.py`.
 
 ### 4.3 Strategi Optimasi Memori & Caching Streamlit
-- Bagaimana mencegah aplikasi reload lambat saat pengguna mengubah filter? (Gunakan `@st.cache_data` pada fungsi kueri berat).
-- Streamlit Community Cloud gratis hanya menyediakan memori sekitar 1 GB untuk satu aplikasi. Jangan memuat dataset mentah 1 juta baris ke memori Streamlit; simpan Parquet hasil olahan di HuggingFace Datasets dan biarkan DuckDB mengirim hasil ringkas saja.
+
+| Lapisan | Teknik |
+|---------|--------|
+| Data | Dashboard membaca Parquet langsung dari HF Datasets lewat `hf://`. Tidak ada salinan data di repo maupun di server Streamlit, karena filesystem Streamlit Community Cloud bersifat sementara. |
+| Koneksi | `@st.cache_resource def get_koneksi()`: satu koneksi DuckDB per server, ekstensi `httpfs` dimuat sekali, `SET memory_limit = '400MB'` agar jauh di bawah batas ± 1 GB Streamlit Community Cloud. |
+| Hasil kueri | `@st.cache_data(ttl="1h", max_entries=100, show_spinner=False) def hitung_dashboard(pulau: tuple, provinsi: tuple, ...)`. Argumen berupa tuple agar dapat di-hash; kunci cache = kombinasi filter. |
+| Kontrol rerun | Semua filter di dalam `st.form` + `st.form_submit_button("Terapkan filter")`. Seri harian satu titik grid (klik di peta) dibungkus `@st.fragment` agar tidak memicu rerun seluruh halaman. |
+| State | `st.session_state` hanya untuk pilihan pengguna (mis. titik grid terpilih), bukan DataFrame. |
+| Grafik | Maksimal 612 titik per frame peta dan 3.653 titik untuk seri harian, jauh di bawah batas 50 ribu titik. |
+| Pengukuran | Selama pengembangan, waktu ambil data (`time.perf_counter()`) ditampilkan di bagian bawah halaman. Target: cache hit ≈ 0 ms; cache miss < 2 detik, termasuk waktu membaca dari `hf://`. |
+| Kueri berat | Panel dashboard **hanya membaca tabel agregat** (≤ 73 ribu baris). Lapisan bersih 2,2 juta baris hanya dipakai untuk drill-down satu titik grid (filter `grid_id`, 3.653 baris). |
+
+
+### 4.4 Analitik Lanjutan: Prakiraan Sifat Hujan Bulan Depan
+
+Tujuannya memberi **peringatan dini**: apakah hujan bulan depan di suatu provinsi akan Bawah Normal, Normal, atau Atas Normal (ambang < 85% / 85–115% / > 115% dari rata-rata bulan yang sama).
+
+| Komponen | Rancangan |
+|----------|-----------|
+| Data latih | `bulanan_prov` (4.440 baris) + `indeks_iklim`. Model dilatih dari tabel agregat, bukan dari 2,2 juta baris harian, sehingga hemat memori. |
+| Fitur | Persen dari normal bulan ini dan 1–2 bulan sebelumnya (`shift`), ONI dan DMI bulan ini dan 1–3 bulan sebelumnya, bulan kalender, pulau |
+| Target | Kategori sifat hujan **bulan berikutnya** |
+| Pembagian data | Berbasis waktu, tanpa acak: latih 2016–2022, uji 2023–2025. Dengan begitu, data masa depan tidak bocor ke data latih. |
+| Model | `HistGradientBoostingClassifier` (scikit-learn), disimpan dengan `joblib` |
+| Baseline | *Persistence*: kategori bulan depan dianggap sama dengan bulan ini |
+| Metrik | Macro-F1 dan akurasi pada periode uji, dibandingkan dengan baseline; matriks kebingungan per kategori |
+| Keluaran | `prediksi_bulanan.parquet` dan `metrik_model.parquet`, dibaca dashboard di Tab Prakiraan |
+
+Model dianggap berguna hanya jika macro-F1-nya lebih tinggi daripada baseline. Hasil apa pun, termasuk jika model kalah dari baseline, dilaporkan apa adanya di dashboard.
 
 ---
 
 ## 5. Rencana Tampilan Dashboard (Wireframe & Fitur UI)
 
-1. **Header & Key Metrics KPI:**
-   - 4 Kartu metrik ringkasan (Total data, rata-rata, rekor ekstrem, tren persentase).
-2. **Filter Interaktif (Sidebar):**
-   - Pemilihan stasiun/wilayah, slider rentang tanggal, filter kategori.
-3. **Panel Visualisasi Utama:**
-   - **Tab 1 — Tren Temporal:** Line chart interaktif dengan range slider dan moving average.
-   - **Tab 2 — Analisis Distribusi & Anomali:** Box plot dan deteksi pencilan.
-   - **Tab 3 — Peta Wilayah / Spasial:** Choropleth map sebaran provinsi atau scatter map koordinat stasiun.
-   - **Tab 4 — Tabel Data Detail:** Tampilan cuplikan data terfilter dengan opsi download ringkasan CSV.
+```text
+┌──────────────────────┬──────────────────────────────────────────────────────────────┐
+│ SIDEBAR (st.form)    │  PantauKemarau — Anomali Hujan & Kekeringan Indonesia        │
+│                      │ ┌───────────┬───────────┬───────────┬───────────┐            │
+│ Rentang bulan        │ │Hujan vs   │% titik    │Periode    │ONI / DMI  │ st.metric  │
+│ [Jan 2016 ━●━ 2025]  │ │rata-rata  │kering≥30h │kering max │& fase     │ + delta    │
+│                      │ │  62% ▼38% │  5,4% ▲   │188 hr NTT │+1,4 / +0,6│            │
+│ Pulau  [Jawa ▾]      │ └───────────┴───────────┴───────────┴───────────┘            │
+│ Provinsi [semua ▾]   │ [Tren & Iklim] [Anomali] [Peta] [Prakiraan] [Tabel]  st.tabs │
+│ ☐ sembunyikan prov.  │ ┌──────────────────────────────────────────────────────────┐ │
+│   < 5 titik grid     │ │ hujan bulanan + garis rata-rata + pita ±1σ (per pulau)   │ │
+│ Variabel ( ) hujan   │ │──────────────────────────────────────────────────────────│ │
+│          ( ) neraca  │ │ garis ONI & DMI + pita fase El Niño/IOD+, sumbu x sama   │ │
+│          ( ) suhu    │ └──────────────────────────────────────────────────────────┘ │
+│ Musim [Semua ▾]      │  Korelasi Jawa: DMI −0,74 (lag 0) | ONI −0,58 (lag 2)        │
+│ [Terapkan filter]    │  ⓘ Catatan metodologi (expander)    ⏱ waktu kueri: 38 ms   │ 
+└──────────────────────┴──────────────────────────────────────────────────────────────┘
+```
+
+*Angka di wireframe hanya ilustrasi tata letak, kecuali nilai yang sudah terukur pada Bagian 1.1 dan Bagian 2.1.*
+
+Total grafik yang direncanakan: 9 grafik Plotly dari 6 jenis (garis, heatmap, bar, box plot, peta titik, matriks kebingungan).
+
+1. **Header & Key Metrics KPI** (`st.metric` dengan delta terhadap periode yang sama tahun sebelumnya):
+   - Hujan periode terpilih sebagai % dari rata-rata 2016–2025, beserta kategorinya.
+   - % titik grid dalam periode kering ≥ 30 hari pada akhir periode.
+   - Periode kering terpanjang (hari, provinsi, tanggal).
+   - Rata-rata ONI dan DMI periode beserta fasenya (mis. "El Niño + IOD positif").
+2. **Filter Interaktif (sidebar, dalam `st.form`):** rentang bulan, pulau → provinsi (multiselect bertingkat dengan penanda cakupan rendah), variabel utama (whitelist), musim (DJF / MAM / JJA / SON), toggle sembunyikan provinsi dengan < 5 titik. Jika kombinasi filter tidak menghasilkan data, dashboard menampilkan pesan `st.info`, bukan error.
+3. **Panel Visualisasi Utama (`st.tabs`, satu tab = satu pertanyaan analisis):**
+   - **Tab 1 — "Apakah musim ini lebih kering dari biasanya?"** Tren bulanan per pulau dengan baseline dan pita ±1σ. Di bawahnya, panel indeks iklim dengan sumbu waktu sama: garis ONI dan DMI, serta pita warna untuk bulan El Niño, La Niña, IOD positif, dan IOD negatif. Ditampilkan juga korelasi lag terbaik kedua indeks.
+   - **Tab 2 — "Kapan dan di mana anomali terjadi?"** Heatmap provinsi × bulan (warna = skor-z), ranking provinsi, box plot periode kering per pulau.
+   - **Tab 3 — "Di titik mana kekeringan terkonsentrasi?"** `px.scatter_map` 612 titik grid dengan slider animasi bulanan. Klik titik menampilkan seri harian 10 tahun titik tersebut (`@st.fragment`).
+   - **Tab 4 — "Bagaimana prakiraan bulan depan?"** Bar kategori prakiraan per provinsi, perbandingan macro-F1 model vs baseline, dan matriks kebingungan (heatmap).
+   - **Tab 5 — Tabel Data Detail:** `st.dataframe` dengan `column_config` dari `bulanan_prov` dan daftar hujan ekstrem (dengan `LIMIT`), plus `st.download_button` CSV.
+4. **Narasi insight:** setiap tab memuat minimal satu paragraf penjelasan temuan (`st.markdown` / `st.info`) yang merujuk grafik di atasnya. Totalnya minimal 5 narasi, termasuk satu narasi tentang hasil model.
+5. **Catatan metodologi** (expander): sumber data (reanalisis model, atribusi CC BY 4.0), definisi indikator, arti "rata-rata 2016–2025", dan tabel cakupan titik per provinsi.
 
 ---
 
 ## 6. Pembagian Tugas & Tanggung Jawab Anggota Tim
 
-Setiap anggota memegang satu peran, dan nilai perorangan dihitung dari rubrik peran tersebut (lihat bagian **Penilaian** di `README.md`).
+| Anggota | Akun GitHub | Peran | Wilayah file |
+|---------|-------------|-------|--------------|
+| Mahasiswa 1 | @LeiXuanz1 (pemilik fork) | **Aplikasi Frontend + Repo & Deploy Maintainer** | `app.py`, `.streamlit/config.toml`; `.github/`, `Dockerfile`, `requirements.txt`, `packages.txt`, `README.md`, `.gitignore` |
+| Mahasiswa 2 | @Xwafcode | **Data Backend** | `src/`, `tests/`, `scripts/`, `notebooks/`, `data/README.md`, `data/external/`, dataset di HuggingFace Datasets |
 
-| Anggota Tim | Peran | Tanggung Jawab Utama di Phase 1 - 4 |
-|-------------|-------|-------------------------------------|
-| Mahasiswa 1 | Data Backend | Pengunduhan dan pembersihan data, Parquet di HuggingFace Datasets, `src/queries.py`, test di `tests/` |
-| Mahasiswa 2 | Aplikasi Frontend | `app.py`: filter, visualisasi Plotly, caching, narasi insight |
-| Mahasiswa 3 | Repo & Deploy Maintainer | Branch protection dan review PR, GitHub Actions, Dockerfile, deploy ke Streamlit Community Cloud, README |
+`docs/architecture.md` tidak termasuk wilayah peran mana pun, sehingga dikerjakan bersama.
+
+### 6.1 Tanggung Jawab per Peran
+
+**Mahasiswa 2: Data Backend**
+
+| Pekerjaan | File |
+|-----------|------|
+| Pipeline: unduh dari HF Datasets, extract-load, transform 12 indikator (window function), validasi skema, karantina nilai salah | `src/pipeline.py` |
+| Agregat: baseline, skor-z, `pct_normal`, indeks iklim, tabel peta | `src/agregat.py` |
+| Analitik lanjutan: model prakiraan, latih/uji berbasis waktu, metrik vs baseline (Bagian 4.4) | `src/model.py` |
+| Query engine untuk dashboard: kueri berparameter (`?`), whitelist variabel, baca `hf://` | `src/queries.py` |
+| Test | `tests/test_pipeline.py`, `tests/test_agregat.py`, `tests/test_queries.py`, `tests/test_model.py` |
+| Panduan dataset dan indeks iklim | `data/README.md`, `data/external/indeks_iklim.csv` |
+| Publikasi Parquet ke HuggingFace Datasets | — |
+
+**Mahasiswa 1: Aplikasi Frontend**
+
+| Pekerjaan | File |
+|-----------|------|
+| Kerangka halaman, sidebar `st.form`, 4 KPI `st.metric`, 5 tab | `app.py` |
+| 9 grafik Plotly (Bagian 5), penanganan hasil kosong | `app.py` |
+| Minimal 5 narasi insight, termasuk satu tentang hasil model | `app.py` |
+| Caching (`@st.cache_resource` untuk koneksi, `@st.cache_data` untuk hasil kueri), `@st.fragment` untuk drill-down | `app.py` |
+| Tema dan pengaturan tampilan | `.streamlit/config.toml` |
+
+**Mahasiswa 1: Repo & Deploy Maintainer**
+
+| Pekerjaan | File / tempat |
+|-----------|---------------|
+| Branch protection di `main`: wajib PR, 1 approval, dan status check CI | Settings → Branches |
+| CI: compile, ruff, pytest | `.github/workflows/lint_check.yml` |
+| Jaga dashboard tetap aktif; isi variabel `STREAMLIT_URL` | `.github/workflows/jaga_app_aktif.yml` |
+| Versi paket dikunci | `requirements.txt` (+ `packages.txt` jika perlu) |
+| Docker untuk menjalankan secara lokal | `Dockerfile` |
+| Deploy ke Streamlit Community Cloud dari `main` | Streamlit Community Cloud |
+| README: tautan, Insight Utama (≥ 5), Etika Data dan UU PDP, AI Disclosure; rilis `v1.0` | `README.md`, GitHub Releases |
+| Aturan file yang diabaikan | `.gitignore` |
+
+Fitur pipeline lanjutan (manifest inkremental, penulisan atomik, kode keluar, quality gate) bersifat **tambahan**.
+
+### 6.2 Aturan Kolaborasi
+
+- **Tidak ada push langsung ke `main`.** Setiap perubahan masuk lewat Pull Request yang lolos CI dan di-review anggota lain (branch protection).
+- **Proyek di-review anggota lain**. Satu fitur = satu branch = satu PR; jangan menggabungkan banyak fitur ke satu PR.
+- **Antarmuka antar peran:** `app.py` hanya memanggil fungsi di `src/queries.py`. Nama fungsi dan kolom hasilnya disepakati di awal Phase 2, sehingga Frontend bisa mulai dengan data contoh sementara Data Backend menyelesaikan pipeline.
+- Membantu peran lain boleh, tetapi tidak dihitung untuk nilai peran sendiri.
+
+
+### 6.3 Test yang Direncanakan (Data Backend)
+
+| File | Test wajib | Test tambahan |
+|------|------------------|---------------|
+| `test_pipeline.py` | (1) Kontrak data bersih: `(grid_id, tanggal)` unik, 612 titik per hari, tidak ada `tmax − tmean > 12`. (2) Indikator hasil pipeline = indikator resmi dataset untuk tahun 2017. (3) Skema sumber berubah → error yang jelas. | idempoten; inkremental; quality gate |
+| `test_agregat.py` | (4) Total hujan di agregat = total di data bersih. (5) `indeks_iklim` lengkap dan wajar: 120 bulan, nilai −3..+3, cocok dengan peristiwa yang diketahui. | grain `bulanan_prov` 120 × 37 |
+| `test_queries.py` | (6) Filter berparameter hanya mengembalikan wilayah terpilih. (7) Masukan `"Jawa' OR '1'='1"` mengembalikan 0 baris tanpa error. | whitelist variabel |
+| `test_model.py` | (8) Tidak ada data uji (2023–2025) di data latih, dan metrik tercatat untuk model dan baseline. | — |
+
+Test memakai tabel kecil buatan sendiri, sehingga bisa berjalan di GitHub Actions tanpa mengunduh dataset (pola yang sama dengan contoh test dari dosen). Test (2) dijalankan secara lokal dan otomatis dilewati jika file pembanding tidak ada.
+
+---
