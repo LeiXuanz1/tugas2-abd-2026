@@ -11,7 +11,7 @@ Template repositori tim untuk **Tugas 2** mata kuliah **Analisis Big Data** (S1 
 | **Tipe Tugas** | Kelompok (2–3 Mahasiswa) |
 | **Diumumkan** | Pertemuan 8 (Phase 1); repositori dibagikan Pertemuan 9 |
 | **Platform Pengumpulan** | GitHub (fork dari [`UMM-GURU/tugas2-abd-2026`](https://github.com/UMM-GURU/tugas2-abd-2026)) & Streamlit Community Cloud |
-| **Bobot Penilaian** | 35% dari Nilai Akhir Mata Kuliah |
+| **Bobot Penilaian** | 30% dari Nilai Akhir Mata Kuliah (Sub-CPMK 3 dan 4) |
 | **Deadline Final** | Minggu 14 |
 
 ---
@@ -133,8 +133,11 @@ Streamlit Community Cloud **tidak memakai Docker**: environment dibangun dari `r
 ```text
 .
 ├── .github/
+│   ├── scripts/
+│   │   └── bangunkan_app.py     # Membuka dashboard agar tidak tidur (dipakai jaga_app_aktif.yml)
 │   └── workflows/
-│       └── lint_check.yml       # CI GitHub Actions: compile, lint, test
+│       ├── lint_check.yml       # CI GitHub Actions: compile, lint, test
+│       └── jaga_app_aktif.yml   # Cron setiap 6 jam: jaga dashboard Streamlit tetap aktif
 ├── data/
 │   └── README.md                # Petunjuk pengunduhan dataset besar
 ├── docs/
@@ -153,9 +156,25 @@ Streamlit Community Cloud **tidak memakai Docker**: environment dibangun dari `r
 
 ---
 
+## Insight Utama
+
+Tuliskan minimal 5 temuan yang didukung data dari dashboard (satu butir per temuan, sebutkan angka/grafiknya).
+
+1. [Isi insight 1]
+
+---
+
+## Etika Data dan UU PDP
+
+Jelaskan apakah dataset memuat data pribadi (UU No. 27 Tahun 2022 tentang Pelindungan Data Pribadi), risiko yang mungkin muncul dari dashboard, dan cara tim melindunginya (misalnya anonimisasi, agregasi per wilayah, tidak menampilkan baris individu).
+
+[Isi pembahasan etika data]
+
+---
+
 ## Penilaian
 
-Nilai Tugas 2 dihitung **per mahasiswa**:
+Tugas 2 menghasilkan **dua nilai per mahasiswa**: **Sub-CPMK 3** (analitik skala besar, model, dan evaluasi) dan **Sub-CPMK 4** (data app, deployment, Docker, dan etika data). Setiap nilai dihitung dari tiga komponen:
 
 | Komponen | Bobot | Dinilai dari |
 |----------|:-----:|--------------|
@@ -163,53 +182,59 @@ Nilai Tugas 2 dihitung **per mahasiswa**:
 | **Peran perorangan** | 50% | Rubrik sesuai peran di `identitas.md`, hanya dari commit dan PR milik sendiri |
 | **Pemahaman perorangan** | 10% | Tanya jawab saat presentasi tentang bagian yang dikerjakan sendiri |
 
+Setiap kriteria dimulai dari 100 dan dikurangi dengan alasan tertulis, seperti Tugas 1. Bobot di tabel berikut adalah bobot di dalam Sub-CPMK yang sama.
+
 ### Produk Tim (40%)
 
-| Kriteria | Bobot | Yang dinilai |
-|----------|:-----:|--------------|
-| Dashboard live dan berfungsi | 30% | URL Streamlit Community Cloud bisa dibuka, semua filter dan grafik berjalan tanpa error |
-| Relevansi dan insight | 30% | Masalah di `docs/architecture.md` terjawab, minimal 5 insight yang didukung data |
-| Skala data | 20% | Dataset > 1 juta baris atau > 500 MB, diproses dengan DuckDB/Polars |
-| Video demo dan presentasi | 20% | Video 3–5 menit, presentasi tim runtut dan tepat waktu |
+| Kriteria | Sub-CPMK | Bobot | Yang dinilai |
+|----------|:--------:|:-----:|--------------|
+| Skala data | 3 | 50% | Dataset > 1 juta baris atau > 500 MB, terverifikasi lewat tautan HF Datasets |
+| Relevansi & insight | 3 | 50% | `docs/architecture.md` terisi; minimal 5 butir di bagian **Insight Utama** |
+| Dashboard live & berfungsi | 4 | 40% | URL `*.streamlit.app` di README bisa dibuka; semua filter dan grafik berjalan saat demo |
+| Video demo & presentasi | 4 | 35% | Video 3–5 menit (tautan di README); presentasi tim runtut dan tepat waktu |
+| Etika data & UU PDP | 4 | 25% | Bagian **Etika Data dan UU PDP** di README: risiko data pribadi dan cara melindunginya |
 
 ### Rubrik Peran (50%)
 
-Setiap kriteria dimulai dari 100 dan dikurangi dengan alasan tertulis, seperti Tugas 1. Bukti diambil dari **commit dan pull request akun GitHub Anda sendiri**. Pekerjaan anggota lain di wilayah peran Anda tidak dihitung untuk Anda; membantu peran lain boleh, tetapi tidak menggantikan pekerjaan di peran sendiri.
+Bukti diambil dari **commit dan pull request akun GitHub Anda sendiri**: baris yang Anda tulis (dilihat dengan `git blame`) di wilayah peran Anda. Pekerjaan anggota lain di wilayah peran Anda tidak dihitung untuk Anda; membantu peran lain boleh, tetapi tidak menggantikan pekerjaan di peran sendiri.
 
-**Data Backend**
+**Data Backend** — wilayah: `src/`, `tests/`, `scripts/`, `notebooks/`, `data/README.md`
 
-| Kriteria | Bobot | Yang dinilai |
-|----------|:-----:|--------------|
-| Akuisisi dan pipeline data | 30% | Skrip unduh dan pembersihan yang bisa dijalankan ulang; output Parquet; data besar tidak di-commit; Parquet olahan diunggah ke HuggingFace Datasets |
-| Query engine | 30% | `src/queries.py`: agregasi di DuckDB/Polars (bukan Pandas), filter berparameter (`?`), hanya hasil ringkas yang dikirim ke `app.py` |
-| Kualitas data dan test | 25% | Aturan validasi/cleaning; minimal 3 test sendiri di `tests/` yang lolos di CI |
-| Dokumentasi data | 15% | `data/README.md` lengkap: sumber, ukuran, skema kolom, cara reproduksi |
+| Kriteria | Sub-CPMK | Bobot | Yang dinilai |
+|----------|:--------:|:-----:|--------------|
+| Pipeline data skala besar | 3 | 40% | Skrip unduh dan pembersihan yang bisa dijalankan ulang; DuckDB/Polars (bukan Pandas); pemrosesan out-of-core; output Parquet; data besar tidak di-commit |
+| Analitik lanjutan & evaluasi model | 3 | 35% | Minimal satu analitik lanjutan (ML, NLP/sentimen, forecasting, clustering, atau deteksi anomali) dengan data latih/uji, metrik evaluasi (F1, RMSE, AUC, dll.), dan strategi hemat memori |
+| Kualitas data & test | 3 | 25% | Aturan validasi dan penanganan null/duplikat; minimal 3 test sendiri di `tests/` |
+| Query engine untuk dashboard | 4 | 60% | `src/queries.py` dipakai `app.py`: kueri berparameter (`?`), agregasi di DuckDB, data dibaca dari HF Datasets (`hf://`) |
+| Dokumentasi & publikasi data | 4 | 40% | `data/README.md` diisi sendiri; Parquet olahan dipublikasikan di HuggingFace Datasets |
 
-**Aplikasi Frontend**
+**Aplikasi Frontend** — wilayah: `app.py`, `pages/`, `.streamlit/config.toml`
 
-| Kriteria | Bobot | Yang dinilai |
-|----------|:-----:|--------------|
-| Interaktivitas | 30% | Minimal 3 widget filter yang terhubung ke kueri; hasil kosong ditangani dengan pesan, bukan error |
-| Visualisasi | 30% | Minimal 6 grafik Plotly/Altair dengan jenis beragam, judul, label sumbu, dan satuan |
-| Performa dan caching | 20% | `@st.cache_data`/`@st.cache_resource` dipakai dengan benar; data mentah tidak dimuat ke memori Streamlit |
-| Insight dan tata letak | 20% | Narasi insight di dashboard, KPI, tab/kolom yang rapi |
+| Kriteria | Sub-CPMK | Bobot | Yang dinilai |
+|----------|:--------:|:-----:|--------------|
+| Analisis & narasi insight | 3 | 100% | Minimal 5 narasi insight di dashboard yang menjelaskan grafik dan hasil model |
+| Interaktivitas | 4 | 30% | Minimal 3 widget filter; hasil kosong ditangani dengan pesan, bukan error |
+| Visualisasi | 4 | 35% | Minimal 6 grafik Plotly/Altair, minimal 3 jenis, dengan judul dan label sumbu |
+| Performa & caching | 4 | 20% | `@st.cache_data`/`@st.cache_resource`; data mentah tidak dibaca langsung di aplikasi |
+| Tata letak & KPI | 4 | 15% | Kartu KPI (`st.metric`), tab/kolom, filter di sidebar |
 
-**Repo & Deploy Maintainer**
+**Repo & Deploy Maintainer** — wilayah: `.github/`, `Dockerfile`, `requirements.txt`, `packages.txt`, `README.md`
 
-| Kriteria | Bobot | Yang dinilai |
-|----------|:-----:|--------------|
-| Alur kerja Git | 25% | Branch protection di `main`; perubahan masuk lewat PR dengan review; pesan commit bermakna |
-| Continuous Integration | 25% | `lint_check.yml` berjalan setiap push/PR, menjadi status check wajib, dan hijau di `main` |
-| Deploy | 30% | Aplikasi live dari `main` di Streamlit Community Cloud; rahasia lewat Secrets, tidak di-commit; `Dockerfile` bisa di-build dan dijalankan lokal |
-| Dokumentasi dan rilis | 20% | `README.md` laporan lengkap (tautan live, dataset, cara menjalankan, AI disclosure); tag rilis `v1.0` |
+| Kriteria | Sub-CPMK | Bobot | Yang dinilai |
+|----------|:--------:|:-----:|--------------|
+| Reprodusibilitas & pengujian otomatis | 3 | 100% | `requirements.txt` dengan versi; CI menjalankan `pytest` dan hijau di `main`; README menjelaskan cara menjalankan |
+| Alur kerja Git & pull request | 4 | 35% | Branch protection + status check wajib di `main`; minimal 5 PR di-merge, mayoritas di-review anggota lain; pesan commit bermakna |
+| Deploy & Docker | 4 | 40% | Aplikasi live dari `main` di Streamlit Community Cloud; tidak ada token/rahasia di repo; `Dockerfile` menjalankan Streamlit |
+| Dokumentasi & rilis | 4 | 25% | README tanpa isian template, AI disclosure terisi, rilis/tag `v1.0` |
 
-Kelompok 2 orang: anggota yang merangkap Maintainer dinilai dengan rata-rata rubrik kedua perannya.
+Kelompok 2 orang: anggota yang merangkap Maintainer dinilai dengan rata-rata rubrik kedua perannya. Mahasiswa yang mengerjakan sendiri memegang ketiga peran.
 
 ### Aturan Kontribusi
 
 - Anggota **tanpa commit sendiri** di wilayah perannya mendapat nilai peran 0.
-- Pekerjaan sebaiknya dicicil per fase; commit sekaligus menjelang deadline mengurangi nilai alur kerja.
-- Akun GitHub di `identitas.md` harus sama dengan akun yang dipakai untuk commit, karena kontribusi dihitung dari riwayat commit.
+- Kerjakan bertahap: commit sendiri yang hanya tersebar di kurang dari 3 hari mengurangi nilai peran 10 poin.
+- Akun GitHub di `identitas.md` harus sama dengan akun yang dipakai untuk commit, karena kontribusi dihitung dari riwayat commit. Pastikan email commit terhubung ke akun GitHub (*Settings → Emails*).
+- Baris `identitas.md` yang belum diisi nama dan NIM mengurangi 10 poin di tiap Sub-CPMK.
 
 ---
 

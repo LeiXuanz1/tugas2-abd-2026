@@ -33,6 +33,8 @@ Tutorial ini membawa repo tim dari laptop sampai dashboard **live** di internet,
 | 5. Deploy ke Streamlit Community Cloud | Repo & Deploy Maintainer |
 | 6. Menjalankan dengan Docker (lokal) | Repo & Deploy Maintainer |
 | 7. Rilis `v1.0` | Repo & Deploy Maintainer |
+| 8. Jaga dashboard tetap aktif (cron) | Repo & Deploy Maintainer |
+| 9. Pipeline data terjadwal, opsional | Data Backend + Maintainer |
 
 > **Penting:** Maintainer sebaiknya **pemilik fork**. Di repo milik akun pribadi, hanya pemilik yang bisa membuka *Settings* (branch protection, Actions). Jika fork tim dibuat oleh anggota lain, pemilik fork itulah yang menjadi Maintainer, atau pindahkan kepemilikan lewat *Settings → General → Transfer ownership*.
 
@@ -79,8 +81,8 @@ hf auth login          # tempel token saat diminta
 ### 2b. Unggah folder Parquet
 
 ```bash
-# Membuat dataset (publik) jika belum ada, lalu mengunggah isi data/processed/
-hf upload USERNAME_HF/nama-dataset data/processed --repo-type dataset
+# Membuat dataset (publik) jika belum ada, lalu mengunggah isi data/processed/ ke akar dataset (.)
+hf upload USERNAME_HF/nama-dataset data/processed . --repo-type dataset
 ```
 
 Ganti `USERNAME_HF/nama-dataset`. Perintah yang sama dipakai lagi setiap kali data diperbarui. Cantumkan tautan dataset di `README.md` dan `data/README.md`.
@@ -225,7 +227,7 @@ Klik **Deploy**. Build pertama butuh beberapa menit. Pantau log di panel kanan b
 
 - **Deploy otomatis.** Setiap merge ke `main` langsung tampil dalam hitungan detik. Jika `requirements.txt` berubah, environment dibangun ulang (lebih lama).
 - **Log dan reboot.** Buka aplikasi, klik **Manage app** di kanan bawah. Dari sana bisa melihat log, **Reboot app**, dan mengubah Secrets.
-- **Aplikasi tidur setelah sekitar 12 jam tanpa pengunjung.** Pengunjung akan melihat tombol **"Yes, get this app back up!"**, dan aplikasi bangun dalam kurang dari satu menit. **Buka dashboard beberapa menit sebelum presentasi.**
+- **Aplikasi tidur setelah sekitar 12 jam tanpa pengunjung.** Pengunjung akan melihat tombol **"Yes, get this app back up!"**, dan aplikasi bangun dalam kurang dari satu menit. Langkah 8 membuat GitHub Actions mengunjungi dashboard secara berkala agar tidak tidur. Tetap buka dashboard beberapa menit sebelum presentasi.
 - **Batas sumber daya** sekitar 1 GB memori, sama untuk semua pengguna. Jika muncul *"This app has gone over its resource limits"*, kurangi data yang dimuat ke memori (lihat Langkah 2c).
 - **Uji dari HP**, bukan hanya dari laptop sendiri, lalu tulis URL-nya di `README.md`.
 
@@ -257,6 +259,174 @@ Commit yang ditandai `v1.0` adalah versi yang dinilai.
 
 ---
 
+## Langkah 8 — Jaga dashboard tetap aktif dengan cron (Maintainer)
+
+Streamlit Community Cloud menidurkan aplikasi setelah sekitar 12 jam tanpa pengunjung. Dosen atau pengguna yang membuka dashboard saat tidur harus menunggu aplikasi dibangunkan. Template sudah menyediakan workflow yang **mengunjungi dashboard setiap 6 jam** dengan browser headless:
+
+| File | Fungsi |
+|---|---|
+| `.github/workflows/jaga_app_aktif.yml` | Jadwal `cron` setiap 6 jam + tombol jalankan manual |
+| `.github/scripts/bangunkan_app.py` | Membuka dashboard dengan Playwright (Chromium), mengklik **"Yes, get this app back up!"** jika aplikasi tidur, dan menunggu sampai antarmuka Streamlit tampil |
+
+**Mengapa tidak cukup `curl` setiap 12 jam?**
+
+- Permintaan HTTP biasa (`curl`, `wget`) hanya mengambil halaman pembungkus. Aplikasi Streamlit baru berjalan saat **browser** membuka koneksi WebSocket, jadi kunjungan `curl` tidak dihitung dan tidak bisa mengklik tombol bangun.
+- Jadwal GitHub Actions bisa **terlambat** beberapa menit sampai beberapa puluh menit. Jadwal tepat 12 jam berisiko kalah cepat dari batas tidur, sehingga dipakai setiap 6 jam.
+
+### 8a. Isi URL dashboard
+
+Di repo GitHub: **Settings → Secrets and variables → Actions → Variables → New repository variable**.
+
+| Nama | Nilai |
+|---|---|
+| `STREAMLIT_URL` | `https://nama-app.streamlit.app` (sama dengan tautan di README) |
+
+URL bukan rahasia, jadi disimpan di *Variables*, bukan *Secrets*. Selama variabel ini kosong, workflow dilewati (tidak gagal).
+
+### 8b. Isi workflow
+
+```yaml
+on:
+  schedule:
+    - cron: "17 */6 * * *"      # menit 17 setiap 6 jam (UTC) ≈ 07:17, 13:17, 19:17, 01:17 WIB
+  workflow_dispatch:
+
+jobs:
+  kunjungi:
+    if: vars.STREAMLIT_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          pip install playwright==1.65.3
+          python -m playwright install --with-deps chromium
+      - run: python .github/scripts/bangunkan_app.py
+        env:
+          STREAMLIT_URL: ${{ vars.STREAMLIT_URL }}
+```
+
+Menit `17` sengaja bukan `0`, karena awal jam adalah waktu tersibuk GitHub Actions dan jadwal di menit 0 paling sering terlambat. Format `cron`: `menit jam tanggal bulan hari-dalam-minggu`, selalu dalam **UTC** (WIB = UTC+7); periksa ekspresinya di [crontab.guru](https://crontab.guru).
+
+### 8c. Aktifkan dan uji
+
+1. Pastikan GitHub Actions sudah aktif di fork (Langkah 4a).
+2. Buka tab **Actions → Jaga Dashboard Tetap Aktif**. Di fork, workflow terjadwal bisa nonaktif: klik **Enable workflow** jika tombol itu muncul.
+3. Klik **Run workflow**. Log yang benar berisi `Aplikasi tampil setelah ... detik.`
+4. Jika run gagal (merah), GitHub mengirim email ke Maintainer. Buka log run:
+
+| Pesan di log | Arti | Solusi |
+|---|---|---|
+| `URL salah, aplikasi dihapus, atau aplikasi privat` | `STREAMLIT_URL` salah atau aplikasi tidak publik | Salin ulang URL dari Streamlit; pastikan aplikasi publik |
+| `Aplikasi tidak tampil dalam 180 detik` | Aplikasi error saat start (mis. paket hilang, memori habis) | Lihat log di **Manage app**; tangkapan layar ada di *Artifacts* run tersebut |
+
+### 8d. Batasan yang perlu diketahui
+
+- Jadwal hanya berjalan dari workflow di branch `main`.
+- GitHub **menonaktifkan** workflow terjadwal di repo publik yang tidak ada aktivitas commit selama 60 hari. Setelah tugas selesai, aplikasi akan kembali tidur jika repo tidak disentuh.
+- Workflow ini hanya mencegah tidur. Jika aplikasi crash atau melewati batas memori, kunjungan berkala tidak memperbaikinya; periksa log di **Manage app**.
+
+---
+
+## Langkah 9 — Pipeline data terjadwal (opsional)
+
+Jika sumber data tim terus bertambah (data harian BMKG, harga pasar, ulasan baru), pipeline bisa dijalankan otomatis setiap hari oleh **GitHub Actions**. Polanya sama dengan Pertemuan 11 (`notebooks/P11_pipeline/proyek/`):
+
+```text
+cron 08:00 WIB ─▶ GitHub Actions: unduh data ─▶ pipeline ─▶ test ─▶ hf upload ─▶ HF Datasets
+                                                                                   │ hf://
+                                                          Streamlit Community Cloud┘ (cache kedaluwarsa → data baru tampil)
+```
+
+Dashboard **tidak perlu dideploy ulang**: aplikasi membaca Parquet langsung dari HF Datasets, jadi data baru tampil begitu cache Streamlit kedaluwarsa.
+
+### 9a. Pastikan pipeline bisa jalan dari nol dengan satu perintah
+
+Mesin GitHub Actions **selalu kosong**: tidak ada folder `data/`, tidak ada file di laptop siapa pun. Uji dulu di laptop dari clone yang bersih:
+
+```bash
+python scripts/unduh_data.py      # unduh data mentah (sesuaikan nama skrip tim)
+python src/pipeline.py            # bersihkan & simpan Parquet ke data/processed/
+ls data/processed                 # harus berisi file Parquet
+```
+
+Pipeline sebaiknya **idempoten** (dijalankan dua kali hasilnya sama, tidak menumpuk duplikat) dan **gagal dengan jelas** (keluar dengan kode ≠ 0 jika data rusak), seperti `pipeline.py` di Pertemuan 11.
+
+### 9b. Simpan token dan nama dataset di GitHub
+
+Di repo GitHub: **Settings → Secrets and variables → Actions**.
+
+| Tab | Nama | Nilai |
+|---|---|---|
+| Secrets | `HF_TOKEN` | Token HuggingFace tipe **Write** (Langkah 2a) |
+| Variables | `HF_DATASET` | `USERNAME_HF/nama-dataset` |
+
+Token adalah rahasia (disamarkan di log). Nama dataset bukan rahasia, jadi disimpan di *Variables*.
+
+### 9c. Tambahkan workflow `.github/workflows/pipeline_harian.yml`
+
+```yaml
+name: Pipeline Harian
+
+on:
+  schedule:
+    - cron: "0 1 * * *"        # setiap hari 01:00 UTC = 08:00 WIB
+  workflow_dispatch:            # tombol "Run workflow" untuk menjalankan manual
+
+jobs:
+  perbarui-data:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pytest huggingface_hub
+      - name: Test dulu; jika gagal, data lama di HF Datasets tidak ditimpa
+        run: python -m pytest -q
+      - name: Jalankan pipeline dari nol
+        run: python scripts/unduh_data.py && python src/pipeline.py
+      - name: Unggah Parquet olahan ke HuggingFace Datasets
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: hf upload "${{ vars.HF_DATASET }}" data/processed . --repo-type dataset --commit-message "Pembaruan data otomatis"
+```
+
+Workflow ini masuk lewat pull request seperti perubahan lain (Langkah 3).
+
+### 9d. Membaca jadwal `cron`
+
+Lima kolom: `menit jam tanggal bulan hari-dalam-minggu`, selalu dalam **UTC** (WIB = UTC+7).
+
+| Jadwal | `cron` |
+|---|---|
+| Setiap hari 08:00 WIB | `0 1 * * *` |
+| Setiap 6 jam | `0 */6 * * *` |
+| Setiap Senin 07:00 WIB | `0 0 * * 1` |
+| Tanggal 1 setiap bulan 07:00 WIB | `0 0 1 * *` |
+
+Gunakan [crontab.guru](https://crontab.guru) untuk memeriksa ekspresi.
+
+### 9e. Uji dan pantau
+
+1. Tab **Actions → Pipeline Harian → Run workflow** untuk menjalankan sekali secara manual.
+2. Buka log run: pastikan langkah test, pipeline, dan unggah berwarna hijau, lalu cek tab *Files* di halaman dataset HuggingFace (ada commit "Pembaruan data otomatis").
+3. Di dashboard, pastikan fungsi yang membaca data punya cache yang kedaluwarsa, misalnya `@st.cache_data(ttl="1h")`, agar data baru terbaca tanpa reboot.
+
+### Yang perlu diketahui tentang `schedule`
+
+- Jadwal hanya berjalan dari workflow di **branch default** (`main`).
+- Di fork, workflow terjadwal bisa nonaktif. Buka tab **Actions**, pilih *Pipeline Harian*, dan klik **Enable workflow** jika muncul tombolnya.
+- Jadwal bisa **terlambat** beberapa menit sampai beberapa puluh menit saat GitHub sibuk; jangan bergantung pada menit yang tepat.
+- GitHub **menonaktifkan** workflow terjadwal di repo publik yang tidak ada aktivitas commit selama 60 hari.
+- Satu job dibatasi 6 jam dan sekitar 14 GB disk. Jika data mentah lebih besar, proses per bagian (per tanggal/partisi) atau unduh hanya data baru (inkremental).
+
+---
+
 ## Troubleshooting
 
 | Gejala | Penyebab umum | Solusi |
@@ -269,4 +439,7 @@ Commit yang ditandai `v1.0` adalah versi yang dinilai.
 | *This app has gone over its resource limits* | Data terlalu besar dimuat ke memori | Agregasi di pipeline, baca hanya kolom/baris yang perlu, pakai `@st.cache_data` |
 | `HTTP 401/404` saat membaca `hf://` | Dataset privat, salah nama, atau salah path file | Periksa URL di halaman dataset; jadikan publik atau isi `HF_TOKEN` |
 | Perubahan di `main` tidak tampil | Aplikasi diarahkan ke branch lain, atau build gagal | Periksa *Settings* aplikasi dan log di **Manage app**, lalu **Reboot app** |
+| Dashboard tetap tidur walau ada workflow jaga | `STREAMLIT_URL` kosong, workflow belum di-enable, atau run gagal | Langkah 8c |
+| Workflow terjadwal tidak pernah berjalan | Workflow belum di `main`, belum di-enable di fork, atau repo tidak aktif 60 hari | Langkah 9e dan bagian *Yang perlu diketahui tentang schedule* |
+| `hf upload` gagal 401/403 di Actions | `HF_TOKEN` belum diisi atau bukan tipe Write | Langkah 9b |
 | Jalan di laptop, gagal di cloud | Path absolut, file data tidak ada di repo, beda versi Python | Pakai path relatif atau `hf://`, samakan Python 3.12 |
