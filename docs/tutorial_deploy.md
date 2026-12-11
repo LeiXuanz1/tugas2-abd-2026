@@ -28,8 +28,8 @@ Tutorial ini membawa repo tim dari laptop sampai dashboard **live** di internet,
 |---|---|
 | 1. Sinkronkan fork dengan template | Repo & Deploy Maintainer |
 | 2. Unggah dataset ke HuggingFace | Data Backend |
-| 3. Alur kerja branch dan pull request | **Semua anggota** |
-| 4. Aktifkan CI dan branch protection | Repo & Deploy Maintainer |
+| 3. Aktifkan CI dan branch protection | Repo & Deploy Maintainer |
+| 4. Alur kerja branch dan pull request | **Semua anggota** |
 | 5. Deploy ke Streamlit Community Cloud | Repo & Deploy Maintainer |
 | 6. Menjalankan dengan Docker (lokal) | Repo & Deploy Maintainer |
 | 7. Rilis `v1.0` | Repo & Deploy Maintainer |
@@ -107,9 +107,44 @@ Di Streamlit, bungkus pembuatan koneksi dengan `@st.cache_resource` agar dibuat 
 
 ---
 
-## Langkah 3 — Alur kerja branch dan pull request (semua anggota)
+## Langkah 3 — Aktifkan CI dan branch protection (Maintainer)
 
-Setelah Langkah 4 selesai, **tidak ada yang push langsung ke `main`**. Setiap pekerjaan masuk lewat pull request (PR).
+### 3a. Aktifkan GitHub Actions di fork
+
+Di fork, GitHub Actions **nonaktif secara default**. Buka tab **Actions**, lalu klik **I understand my workflows, go ahead and enable them**.
+
+Workflow `.github/workflows/lint_check.yml` (job `validate`) berjalan setiap push dan PR:
+
+| Langkah | Tujuan |
+|---|---|
+| `pip install -r requirements.txt` | Memastikan semua paket bisa dipasang, sama seperti di Streamlit Community Cloud |
+| `python -m compileall src app.py` | Tidak ada *syntax error* |
+| `ruff check ...` | Tidak ada nama variabel yang belum didefinisikan atau error fatal lain |
+| `python -m pytest -q` | Semua test di `tests/` lolos |
+| `test -f docs/architecture.md` | Dokumen arsitektur ada |
+
+Push satu commit apa saja agar workflow berjalan sekali; nama job `validate` baru bisa dipilih di 3b setelah pernah berjalan.
+
+### 3b. Lindungi branch `main`
+
+Buka **Settings → Branches → Add classic branch protection rule** (atau **Add branch ruleset**), *Branch name pattern*: `main`, lalu centang:
+
+- ☑ **Require a pull request before merging**
+  - ☑ **Require approvals**: 1
+- ☑ **Require status checks to pass before merging**
+  - Cari dan tambahkan **`validate`**
+  - ☑ **Require branches to be up to date before merging**
+- ☑ **Do not allow bypassing the above settings** (berlaku juga untuk pemilik repo)
+
+Klik **Create**. Sejak saat ini, `git push origin main` ditolak dan semua perubahan harus lewat PR yang lolos CI dan di-review (Langkah 4).
+
+> **Mengapa penting?** Streamlit Community Cloud mendeploy **setiap** perubahan di `main` tanpa menunggu CI. Branch protection adalah satu-satunya gerbang yang mencegah kode rusak tampil ke publik.
+
+---
+
+## Langkah 4 — Alur kerja branch dan pull request (semua anggota)
+
+Setelah Maintainer menyelesaikan Langkah 3, `main` terkunci: **tidak ada yang bisa push langsung ke `main`**. Setiap pekerjaan masuk lewat pull request (PR).
 
 ```bash
 git switch main && git pull                      # mulai dari main terbaru
@@ -141,41 +176,6 @@ python -m pytest -q                                          # test
 ruff check src app.py --select=E9,F63,F7,F82                 # lint, sama dengan CI
 streamlit run app.py                                         # coba di http://localhost:8501
 ```
-
----
-
-## Langkah 4 — Aktifkan CI dan branch protection (Maintainer)
-
-### 4a. Aktifkan GitHub Actions di fork
-
-Di fork, GitHub Actions **nonaktif secara default**. Buka tab **Actions**, lalu klik **I understand my workflows, go ahead and enable them**.
-
-Workflow `.github/workflows/lint_check.yml` (job `validate`) berjalan setiap push dan PR:
-
-| Langkah | Tujuan |
-|---|---|
-| `pip install -r requirements.txt` | Memastikan semua paket bisa dipasang, sama seperti di Streamlit Community Cloud |
-| `python -m compileall src app.py` | Tidak ada *syntax error* |
-| `ruff check ...` | Tidak ada nama variabel yang belum didefinisikan atau error fatal lain |
-| `python -m pytest -q` | Semua test di `tests/` lolos |
-| `test -f docs/architecture.md` | Dokumen arsitektur ada |
-
-Push satu commit apa saja agar workflow berjalan sekali; nama job `validate` baru bisa dipilih di 4b setelah pernah berjalan.
-
-### 4b. Lindungi branch `main`
-
-Buka **Settings → Branches → Add classic branch protection rule** (atau **Add branch ruleset**), *Branch name pattern*: `main`, lalu centang:
-
-- ☑ **Require a pull request before merging**
-  - ☑ **Require approvals**: 1
-- ☑ **Require status checks to pass before merging**
-  - Cari dan tambahkan **`validate`**
-  - ☑ **Require branches to be up to date before merging**
-- ☑ **Do not allow bypassing the above settings** (berlaku juga untuk pemilik repo)
-
-Klik **Create**. Sejak saat ini, `git push origin main` ditolak dan semua perubahan harus lewat PR yang lolos CI dan di-review.
-
-> **Mengapa penting?** Streamlit Community Cloud mendeploy **setiap** perubahan di `main` tanpa menunggu CI. Branch protection adalah satu-satunya gerbang yang mencegah kode rusak tampil ke publik.
 
 ---
 
@@ -313,7 +313,7 @@ Menit `17` sengaja bukan `0`, karena awal jam adalah waktu tersibuk GitHub Actio
 
 ### 8c. Aktifkan dan uji
 
-1. Pastikan GitHub Actions sudah aktif di fork (Langkah 4a).
+1. Pastikan GitHub Actions sudah aktif di fork (Langkah 3a).
 2. Buka tab **Actions → Jaga Dashboard Tetap Aktif**. Di fork, workflow terjadwal bisa nonaktif: klik **Enable workflow** jika tombol itu muncul.
 3. Klik **Run workflow**. Log yang benar berisi `Aplikasi tampil setelah ... detik.`
 4. Jika run gagal (merah), GitHub mengirim email ke Maintainer. Buka log run:
@@ -396,7 +396,7 @@ jobs:
         run: hf upload "${{ vars.HF_DATASET }}" data/processed . --repo-type dataset --commit-message "Pembaruan data otomatis"
 ```
 
-Workflow ini masuk lewat pull request seperti perubahan lain (Langkah 3).
+Workflow ini masuk lewat pull request seperti perubahan lain (Langkah 4).
 
 ### 9d. Membaca jadwal `cron`
 
@@ -431,9 +431,9 @@ Gunakan [crontab.guru](https://crontab.guru) untuk memeriksa ekspresi.
 
 | Gejala | Penyebab umum | Solusi |
 |---|---|---|
-| Tab Actions kosong, CI tidak jalan | Actions di fork belum diaktifkan | Langkah 4a |
-| `validate` tidak muncul di daftar status check | Workflow belum pernah berjalan | Push satu commit, tunggu selesai, ulangi 4b |
-| `git push origin main` ditolak | Branch protection aktif (memang seharusnya) | Buat branch dan PR (Langkah 3) |
+| Tab Actions kosong, CI tidak jalan | Actions di fork belum diaktifkan | Langkah 3a |
+| `validate` tidak muncul di daftar status check | Workflow belum pernah berjalan | Push satu commit, tunggu selesai, ulangi 3b |
+| `git push origin main` ditolak | Branch protection aktif (memang seharusnya) | Buat branch dan PR (Langkah 4) |
 | CI ✗ di `pytest` | Test gagal atau kueri berubah | Jalankan `python -m pytest -q` di laptop, baca pesan `assert` pertama |
 | Log Streamlit: `ModuleNotFoundError` | Paket belum ada di `requirements.txt` | Tambahkan paketnya, push lewat PR |
 | *This app has gone over its resource limits* | Data terlalu besar dimuat ke memori | Agregasi di pipeline, baca hanya kolom/baris yang perlu, pakai `@st.cache_data` |

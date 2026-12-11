@@ -1,7 +1,7 @@
 name: Lint and App Validation
 
 # CI: berjalan setiap push dan pull request.
-# Job "validate" dijadikan status check wajib di branch main (lihat docs/tutorial_deploy.md, Langkah 4),
+# Job "validate" dijadikan status check wajib di branch main (lihat docs/tutorial_deploy.md, Langkah 3),
 # sehingga hanya kode yang lolos yang bisa di-merge, lalu dideploy otomatis oleh Streamlit Community Cloud.
 
 on:
