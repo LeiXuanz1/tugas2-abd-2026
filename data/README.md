@@ -60,8 +60,8 @@ tugas2-abd-2026/
 
 | Folder | Isi | Diisi oleh | Masuk GitHub? |
 |--------|-----|------------|:-------------:|
-| 1. `unduhan/` | ZIP asli dari Mendeley dan hasil ekstraknya | Mahasiswa 1, manual, sekali saja | ❌ |
-| 2. `external/` | `indeks_iklim.csv` (ONI + DMI) | Mahasiswa 1 & 2, salin manual dari NOAA | ✅ |
+| 1. `unduhan/` | ZIP asli dari Mendeley dan hasil ekstraknya | Data Backend (@Xwafcode), manual, sekali saja | ❌ |
+| 2. `external/` | `indeks_iklim.csv` (ONI + DMI) | @LeiXuanz1 & @Xwafcode, salin manual dari NOAA (double entry) | ✅ |
 | 3. `sumber/` | 10 file tahunan + file referensi, disalin dari `unduhan/` | Langkah A, atau `pipeline.py --unduh` dari HF Datasets | ❌ |
 | 4. `raw/`, `bersih/`, `ditolak/`, `agregat/`, `manifest.json` | Hasil olahan | `python src/pipeline.py` dan `python src/model.py` | ❌ |
 
@@ -76,7 +76,7 @@ Folder 3 dan 4 juga disimpan di repo **HuggingFace Datasets** tim (`<akun-hf>/ag
 
 ## Instruksi Pengunduhan & Penyiapan Data
 
-### A. Sekali saja (ketua / Mahasiswa 1): membuat mirror di HF Datasets
+### A. Sekali saja (Data Backend, @Xwafcode): membuat mirror di HF Datasets
 
 Mendeley tidak menyediakan URL unduhan langsung yang stabil, sementara mesin CI selalu mulai dari kosong. Karena itu file sumber di-mirror sekali ke repo Dataset HF milik tim.
 
@@ -104,7 +104,7 @@ Kedua indeks diambil dari NOAA Climate Prediction Center untuk Januari 2016 – 
 **File ini di-commit ke GitHub**, berbeda dengan dataset utama. Alasannya:
 - Ukurannya hanya ± 3 KB (120 baris), jauh dari batas file besar.
 - Isinya hasil salin manual yang tidak bisa diunduh ulang secara otomatis.
-- Test di CI (`tests/test_agregat.py`, test 4) perlu membacanya, padahal mesin CI selalu mulai dari kosong.
+- Test di CI (`tests/test_agregat.py`, test 5) perlu membacanya, padahal mesin CI selalu mulai dari kosong.
 
 Template `.gitignore` mengabaikan semua `*.csv`, jadi file ini dikecualikan secara eksplisit dengan baris `!data/external/indeks_iklim.csv`. File `.csv` lain tetap diabaikan.
 
@@ -123,14 +123,14 @@ tahun,bulan,oni,dmi
 | ONI | https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/oni/v6/ | Nilai musiman (DJF, JFM, …): pakai bulan tengahnya, yaitu DJF → Januari, JFM → Februari, dst. |
 | DMI | https://www.cpc.ncep.noaa.gov/products/international/ocean_monitoring/indian/IODMI/DMI_month.html | Sudah per bulan (Jan–Des), salin langsung. Nilai beberapa bulan terakhir bisa direvisi CPC hingga dua bulan setelah terbit. |
 
-**Cara menyalin (double entry):** Mahasiswa 1 dan Mahasiswa 2 masing-masing mengetik ke-240 nilai ke file terpisah, lalu bandingkan:
+**Cara menyalin (double entry):** @LeiXuanz1 dan @Xwafcode masing-masing mengetik ke-240 nilai ke file terpisah, lalu bandingkan:
 
 ```python
 import polars as pl
 print(pl.read_csv("indeks_m1.csv").equals(pl.read_csv("indeks_m2.csv")))   # harus True
 ```
 
-Jika `False`, cek baris yang berbeda ke tabel NOAA. `tests/test_agregat.py` (test 4) juga memeriksa jumlah baris, rentang nilai, dan peristiwa yang sudah diketahui.
+Jika `False`, cek baris yang berbeda ke tabel NOAA. `tests/test_agregat.py` (test 5) juga memeriksa jumlah baris, rentang nilai, dan peristiwa yang sudah diketahui.
 
 - Versi ONI: [isi, mis. ERSST v6] · Tanggal unduh: [isi]
 - Versi DMI: ERSSTv5 (CPC) · Tanggal unduh: [isi]
@@ -138,7 +138,6 @@ Jika `False`, cek baris yang berbeda ke tabel NOAA. `tests/test_agregat.py` (tes
 ### C. Setiap anggota / CI: menjalankan pipeline
 
 ```bash
-cp .env.contoh .env                # isi HF_TOKEN dan HF_DATASET; .env tidak di-commit
 pip install -r requirements.txt
 
 python src/pipeline.py --unduh     # unduh folder sumber/ dari HF Datasets ke data/sumber/
@@ -155,6 +154,8 @@ hf upload <akun-hf>/agroklimat-indonesia data/agregat agregat --repo-type datase
 ```
 
 Hasilnya tersimpan di folder 4 (lihat **Struktur Folder Dataset** di atas).
+
+Mengunduh (`--unduh`) tidak memerlukan token karena dataset HF bersifat publik. Token hanya dibutuhkan untuk `hf upload`: jalankan `hf auth login` sekali dengan token tipe **Write**. Token tidak pernah ditulis di kode atau di-commit.
 
 Jika skema sumber berubah (kolom wajib hilang), `pipeline.py` berhenti dengan pesan error yang jelas. Kode keluar terpisah per jenis kegagalan dan quality gate adalah fitur tambahan (lihat `docs/architecture.md` Bagian 3.1).
 
