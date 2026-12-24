@@ -61,7 +61,7 @@ tugas2-abd-2026/
 | Folder | Isi | Diisi oleh | Masuk GitHub? |
 |--------|-----|------------|:-------------:|
 | 1. `unduhan/` | ZIP asli dari Mendeley dan hasil ekstraknya | Data Backend (@Xwafcode), manual, sekali saja | ❌ |
-| 2. `external/` | `indeks_iklim.csv` (ONI + DMI) | @LeiXuanz1 & @Xwafcode, salin manual dari NOAA (double entry) | ✅ |
+| 2. `external/` | `indeks_iklim.csv` (ONI + DMI) | @LeiXuanz1 & @Xwafcode, dari tabel NOAA CPC (diverifikasi manual) | ✅ |
 | 3. `sumber/` | 10 file tahunan + file referensi, disalin dari `unduhan/` | Langkah A, atau `pipeline.py --unduh` dari HF Datasets | ❌ |
 | 4. `raw/`, `bersih/`, `ditolak/`, `agregat/`, `manifest.json` | Hasil olahan | `python src/pipeline.py` dan `python src/model.py` | ❌ |
 
@@ -103,7 +103,7 @@ Kedua indeks diambil dari NOAA Climate Prediction Center untuk Januari 2016 – 
 
 **File ini di-commit ke GitHub**, berbeda dengan dataset utama. Alasannya:
 - Ukurannya hanya ± 3 KB (120 baris), jauh dari batas file besar.
-- Isinya hasil salin manual yang tidak bisa diunduh ulang secara otomatis.
+- Isinya diambil dari tabel di halaman web NOAA, bukan dari file unduhan yang stabil, sehingga tidak bisa diunduh ulang otomatis oleh pipeline.
 - Test di CI (`tests/test_agregat.py`, test 5) perlu membacanya, padahal mesin CI selalu mulai dari kosong.
 
 Template `.gitignore` mengabaikan semua `*.csv`, jadi file ini dikecualikan secara eksplisit dengan baris `!data/external/indeks_iklim.csv`. File `.csv` lain tetap diabaikan.
@@ -123,17 +123,10 @@ tahun,bulan,oni,dmi
 | ONI | https://www.cpc.ncep.noaa.gov/products/analysis_monitoring/enso/oni/v6/ | Nilai musiman (DJF, JFM, …): pakai bulan tengahnya, yaitu DJF → Januari, JFM → Februari, dst. |
 | DMI | https://www.cpc.ncep.noaa.gov/products/international/ocean_monitoring/indian/IODMI/DMI_month.html | Sudah per bulan (Jan–Des), salin langsung. Nilai beberapa bulan terakhir bisa direvisi CPC hingga dua bulan setelah terbit. |
 
-**Cara menyalin (double entry):** @LeiXuanz1 dan @Xwafcode masing-masing mengetik ke-240 nilai ke file terpisah, lalu bandingkan:
+**Cara menyalin dan memverifikasi:** ke-240 nilai diambil dengan bantuan AI dari tabel NOAA CPC, lalu dicocokkan satu per satu dengan tangkapan layar tabel di halaman NOAA yang diambil anggota tim (23 Des 2026): 120/120 nilai ONI dan 120/120 nilai DMI cocok. Jika nanti file ini diperbarui, cocokkan ulang setiap nilai yang berubah dengan tabel NOAA. `tests/test_agregat.py` (test 5) juga memeriksa jumlah baris, rentang nilai, dan peristiwa yang sudah diketahui.
 
-```python
-import polars as pl
-print(pl.read_csv("indeks_m1.csv").equals(pl.read_csv("indeks_m2.csv")))   # harus True
-```
-
-Jika `False`, cek baris yang berbeda ke tabel NOAA. `tests/test_agregat.py` (test 5) juga memeriksa jumlah baris, rentang nilai, dan peristiwa yang sudah diketahui.
-
-- Versi ONI: [isi, mis. ERSST v6] · Tanggal unduh: [isi]
-- Versi DMI: ERSSTv5 (CPC) · Tanggal unduh: [isi]
+- Versi ONI: ERSSTv6 (periode dasar 30 tahun terpusat, diperbarui tiap 5 tahun) · Tanggal unduh: 23 Des 2026
+- Versi DMI: ERSSTv6 (CPC, klimatologi 1991–2020) · Tanggal unduh: 23 Des 2026
 
 ### C. Setiap anggota / CI: menjalankan pipeline
 

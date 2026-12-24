@@ -54,11 +54,7 @@ def _execute_to_polars(
 ) -> pl.DataFrame:
     cur = con.cursor()
     try:
-        res = cur.execute(sql, list(params or []))
-        try:
-            return res.pl()
-        except (AttributeError, Exception):
-            return pl.from_arrow(res.arrow())
+        return cur.sql(sql, params=list(params or [])).pl()
     finally:
         cur.close()
 
@@ -96,12 +92,12 @@ def bangun_filter(
 
     if bulan_awal is not None:
         ym_awal = int(bulan_awal[0]) * 100 + int(bulan_awal[1])
-        klausa.append(f"({prefix}tahun * 100 + {prefix}bulan) >= ?")
+        klausa.append(f"(CAST({prefix}tahun AS INTEGER) * 100 + {prefix}bulan) >= ?")
         params.append(ym_awal)
 
     if bulan_akhir is not None:
         ym_akhir = int(bulan_akhir[0]) * 100 + int(bulan_akhir[1])
-        klausa.append(f"({prefix}tahun * 100 + {prefix}bulan) <= ?")
+        klausa.append(f"(CAST({prefix}tahun AS INTEGER) * 100 + {prefix}bulan) <= ?")
         params.append(ym_akhir)
 
     if musim and musim in MUSIM_BULAN:
