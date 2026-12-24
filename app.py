@@ -10,12 +10,16 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from src.utas_data import jalankan  # harus sebelum duckdb dan polars, lihat penjelasan di berkasnya
+
+# isort: split
+import duckdb
 import plotly.graph_objects as go
 import polars as pl
 import streamlit as st
 from plotly.colors import sample_colorscale
 
-import contoh_data as kueri  # SEMENTARA. Ganti dengan: from src import queries as kueri
+from src import kueri_dashboard as kueri
 
 # --- Konstanta ------------------------------------------------------------------
 ASET = Path(__file__).parent / "aset"
@@ -57,15 +61,15 @@ st.logo(str(ASET / "logo.svg"), size="large", icon_image=str(ASET / "ikon.svg"))
 
 
 # --- Data: koneksi dan kueri di-cache ----------------------------------------------
-@st.cache_resource
+@st.cache_resource(show_spinner="Mengambil data dari Hugging Face...")
 def koneksi():
-    return kueri.buat_koneksi()
+    return jalankan(kueri.buat_koneksi)
 
 
 @st.cache_data(ttl="1h", max_entries=200, show_spinner=False)
 def ambil(nama_fungsi: str, *argumen) -> pl.DataFrame:
     """Menjalankan satu fungsi kueri. Kombinasi filter yang sama dibaca dari cache."""
-    return getattr(kueri, nama_fungsi)(koneksi(), *argumen)
+    return jalankan(getattr(kueri, nama_fungsi), koneksi(), *argumen)
 
 
 @st.cache_data(show_spinner=False)
@@ -608,28 +612,61 @@ def halaman_provinsi() -> None:
 
 
 def halaman_prakiraan() -> None:
-    with st.container(key="kartu_prakiraan"):
-        kepala("Prakiraan bulan depan belum tersedia", "Grafik akan muncul di sini setelah model selesai dilatih dan diuji.")
-        st.warning("Hasil model nanti adalah latihan akademik, bukan prakiraan resmi. Untuk keputusan tanam atau siaga bencana, "
+    metrik = ambil("query_metrik_model")
+    if metrik.is_empty():
+        with st.container(key="kartu_prakiraan"):
+            kepala("Hasil model belum tersedia", "Grafik muncul di sini setelah model selesai dilatih dan hasilnya diunggah.")
+        return
+    dasar_model, model = (metrik.filter(pl.col("model").str.starts_with("Baseline") == b).row(0, named=True) for b in (True, False))
+    selisih = model["macro_f1"] - dasar_model["macro_f1"]
+    kiri, kanan = st.columns([7, 5], gap="medium")
+    with kiri, st.container(key="kartu_metrik_model", height="stretch"):
+        kepala("Model lebih baik dari tebakan sederhana" if selisih > 0 else "Model belum mengalahkan tebakan sederhana",
+               f"Diuji pada {angka(model['n_uji'])} bulan-provinsi, 2023–2025. Tebakan sederhana: bulan depan sama dengan bulan ini.")
+        fig = go.Figure()
+        for nama, isi, warna in (("Tebakan sederhana", dasar_model, "#98A2B3"), ("Model", model, ABU_800)):
+            nilai = [isi["akurasi"] * 100, isi["macro_f1"] * 100]
+            fig.add_bar(y=["Akurasi", "Macro-F1"], x=nilai, name=nama, orientation="h", marker_color=warna, width=0.34,
+                        text=[angka(v, 1) for v in nilai], textposition="outside", cliponaxis=False, hovertemplate="%{y}: %{x:.1f}<extra>" + nama + "</extra>")
+        rapikan(fig, 250, barmode="group", margin=dict(l=0, r=0, t=34, b=0), xaxis=dict(title=dict(text="Skor 0–100, makin tinggi makin baik", font=dict(size=13), standoff=12), range=[0, 100]),
+                yaxis=dict(showgrid=False), legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, traceorder="reversed"))
+        tampilkan(fig, "metrik_model")
+        st.warning("Hasil latihan akademik, bukan prakiraan resmi. Untuk keputusan tanam atau siaga bencana, "
                    "gunakan prakiraan [BMKG](https://www.bmkg.go.id/iklim).", icon=":material/info:")
-    kiri, kanan = st.columns([5, 7], gap="medium")
-    with kiri, st.container(key="kartu_rencana", height="stretch"):
-        kepala("Rancangan model", "Menebak sifat hujan bulan berikutnya di tiap provinsi")
+    with kanan, st.container(key="kartu_rencana", height="stretch"):
+        kepala("Cara model bekerja", "Menebak sifat hujan bulan berikutnya di tiap provinsi")
         st.html('<table class="tabel lega">' + "".join(f"<tr><td>{k}</td><td>{v}</td></tr>" for k, v in (
+            ("Metode", "Histogram gradient boosting"),
             ("Masukan", "Hujan 3 bulan terakhir, ONI, DMI, bulan, dan pulau"),
             ("Keluaran", "Bawah normal, normal, atau atas normal"),
-            ("Data latih", "2016–2022"), ("Data uji", "2023–2025, tidak dipakai saat melatih"),
-            ("Pembanding", "Tebakan sederhana: bulan depan sama dengan bulan ini"),
-            ("Ukuran", "Macro-F1 dan akurasi"))) + "</table>")
-    with kanan, st.container(key="kartu_terakhir", height="stretch"):
-        akhir = ambil("query_heatmap_anomali", wilayah, 2025).filter(pl.col("bulan_ke") == 12).sort("pct_normal")
-        kepala("Kondisi terakhir di data: Desember 2025", "Titik awal prakiraan. Jumlah provinsi menurut sifat hujan.")
-        kelas = [(n, k, akhir.filter(pl.col("pct_normal").map_elements(lambda v, n=n: sifat_hujan(v)[0] == n, return_dtype=pl.Boolean))["provinsi"].to_list())
-                 for n, k in (("Bawah normal", "kering"), ("Normal", ""), ("Atas normal", "basah"))]
-        warna = {"kering": KERING, "": "#98A2B3", "basah": BASAH}
-        st.html('<div class="bagi">' + "".join(f'<i style="flex:{len(p)};background:{warna[k]}"></i>' for _, k, p in kelas if p) + "</div>"
-                + "".join(f'<div class="kelas"><div>{lencana(n, k)}<b>{len(p)}</b></div><p>{escape(", ".join(singkat(x) for x in p)) or "Tidak ada"}</p></div>'
-                          for n, k, p in kelas))
+            ("Data latih", f"2016–2022, {angka(model['n_latih'])} bulan-provinsi"),
+            ("Data uji", "2023–2025, tidak dipakai saat melatih"))) + "</table>")
+
+    with st.container(key="kartu_tebakan"):
+        if tahun < 2023:
+            kepala(f"Tidak ada hasil uji untuk {tahun}", "Tahun 2016–2022 dipakai untuk melatih model. Pilih 2023, 2024, atau 2025 di atas.")
+            return
+        uji = ambil("query_uji_model", wilayah, tahun)
+        if uji.is_empty():
+            kepala("Tidak ada data untuk filter ini", "Pilih pulau atau provinsi lain di samping.")
+            return
+        benar = uji.filter(pl.col("aktual") == pl.col("model")).height
+        benar_dasar = uji.filter(pl.col("aktual") == pl.col("dasar")).height
+        kepala(f"Di {tahun}, model benar {angka(100 * benar / len(uji))}%, tebakan sederhana {angka(100 * benar_dasar / len(uji))}%",
+               f"Warna: tebakan model, {nama_wilayah}. Tanda × berarti kenyataannya berbeda.")
+        st.html('<div class="chip-baris">' + lencana("Bawah normal", "kering") + lencana("Normal") + lencana("Atas normal", "basah") + "</div>")
+        kode = {"Bawah Normal": 0, "Normal": 1, "Atas Normal": 2}
+        urutan = uji["provinsi"].unique().sort().to_list()
+        isi = {(b["provinsi"], b["bulan_ke"]): b for b in uji.iter_rows(named=True)}
+        bulan_ada = range(1, 13)
+        fig = go.Figure(go.Heatmap(
+            x=BULAN, y=[singkat(p) for p in urutan], z=[[kode[isi[p, m]["model"]] if (p, m) in isi else None for m in bulan_ada] for p in urutan],
+            text=[["" if (p, m) not in isi or isi[p, m]["model"] == isi[p, m]["aktual"] else "×" for m in bulan_ada] for p in urutan], texttemplate="%{text}",
+            customdata=[[[isi[p, m]["model"].lower(), isi[p, m]["aktual"].lower()] if (p, m) in isi else ["", ""] for m in bulan_ada] for p in urutan],
+            colorscale=[[0, "#F6A36B"], [0.33, "#F6A36B"], [0.33, "#E4E7EC"], [0.67, "#E4E7EC"], [0.67, "#84B4F6"], [1, "#84B4F6"]],
+            zmin=0, zmax=2, xgap=3, ygap=3, showscale=False, textfont=dict(size=15, color=ABU_800),
+            hovertemplate="%{y}, %{x}<br>Tebakan: %{customdata[0]}<br>Kenyataan: %{customdata[1]}<extra></extra>"))
+        tampilkan(rapikan(fig, 70 + 25 * len(urutan), yaxis=dict(autorange="reversed", showgrid=False), xaxis=dict(side="top", showline=False, showgrid=False)), "tebakan")
 
 
 def halaman_data() -> None:
@@ -658,13 +695,17 @@ HALAMAN = {
     "Peta": (halaman_peta, ":material/map:", "Di titik mana kekeringan terkonsentrasi"),
     "Tren dan iklim": (halaman_tren, ":material/show_chart:", "Apakah tahun ini lebih kering dari biasanya"),
     "Provinsi": (halaman_provinsi, ":material/bar_chart:", "Kapan dan di mana hujan menyimpang"),
-    "Prakiraan": (halaman_prakiraan, ":material/calendar_month:", "Peringatan dini untuk bulan depan"),
+    "Prakiraan": (halaman_prakiraan, ":material/calendar_month:", "Seberapa tepat model menebak sifat hujan bulan berikutnya"),
     "Data": (halaman_data, ":material/table_rows:", "Tabel, unduhan, dan sumber"),
 }
 DAFTAR_HALAMAN = [st.Page(f, title=n, icon=i, url_path=n.lower().replace(" ", "-"), default=n == "Ringkasan") for n, (f, i, _) in HALAMAN.items()]
 menu = st.navigation(DAFTAR_HALAMAN)
 
-cakupan = ambil("query_cakupan")
+try:
+    cakupan = ambil("query_cakupan")
+except (duckdb.Error, OSError):
+    st.error("Data di Hugging Face belum bisa dibaca. Periksa koneksi internet, lalu muat ulang halaman.")
+    st.stop()
 with st.sidebar:
     st.html('<p class="label-menu">Filter</p>')
     musim = st.selectbox("Musim", list(MUSIM), help="Agustus–Oktober adalah puncak kemarau di sebagian besar Indonesia.")
