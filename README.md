@@ -343,8 +343,8 @@ Wajib diisi oleh seluruh kelompok:
 - **Jika Ya, sebutkan alat yang digunakan:** Claude (Anthropic)
 - **Komponen mana yang dibantu AI:**
   - **Phase 1:** verifikasi konteks iklim (koreksi label El Niño 2019 menjadi IOD positif) serta draf `docs/architecture.md` dan `data/README.md`.
-  - **Data:** pengambilan nilai ONI dan DMI dari tabel NOAA, lalu dicocokkan oleh anggota tim dengan halaman NOAA; perbaikan `src/queries.py` untuk DuckDB 2.0.1. [Xwafcode: lengkapi bagian pipeline, agregat, model, dan test.]
-  - **Dashboard:** kode `app.py`, `src/kueri_dashboard.py`, `src/utas_data.py`, gaya CSS, gambar latar di `aset/`, serta pemilihan dan draf narasi insight. Angka insight dihitung langsung dari data oleh kode, bukan ditulis oleh AI.
+  - **Data:** pengambilan nilai ONI dan DMI dari tabel NOAA, lalu dicocokkan oleh anggota tim dengan halaman NOAA; perbaikan `src/queries.py` untuk DuckDB 2.0.1.
+  - **Dashboard:** kode `app.py`, gaya CSS, gambar latar di `aset/`. Angka insight dihitung langsung dari data oleh kode, bukan ditulis oleh AI.
   - **Dokumentasi:** draf `README.md`, termasuk bagian etika data.
   - Semua hasil ditinjau dan disesuaikan oleh anggota kelompok.
 - **Komitmen Tim:** Seluruh anggota tim memahami sepenuhnya kode yang diserahkan dan bertanggung jawab penuh atas integritas serta fungsionalitas aplikasi saat evaluasi/presentasi.
