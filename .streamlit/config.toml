@@ -1,0 +1,30 @@
+# Tema PantauKemarau. Warna abu dan ukuran mengikuti TailAdmin (MIT), lihat aset/gaya.css.
+[theme]
+base = "light"
+primaryColor = "#1570EF"
+backgroundColor = "#F9FAFB"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#1D2939"
+linkColor = "#175CD3"
+borderColor = "#E4E7EC"
+showWidgetBorder = true
+showSidebarBorder = true
+baseRadius = "8px"
+baseFontSize = 15
+font = "Outfit:https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700&display=swap"
+# Lencana st.metric: "hijau" dipakai untuk basah (biru), "merah" untuk kering (jingga).
+greenTextColor = "#175CD3"
+greenBackgroundColor = "#EFF8FF"
+blueTextColor = "#175CD3"
+blueBackgroundColor = "#EFF8FF"
+redTextColor = "#B93815"
+redBackgroundColor = "#FEF1E7"
+grayTextColor = "#344054"
+grayBackgroundColor = "#F2F4F7"
+dataframeHeaderBackgroundColor = "#F9FAFB"
+
+[theme.sidebar]
+backgroundColor = "#FFFFFF"
+
+[browser]
+gatherUsageStats = false
