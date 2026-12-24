@@ -152,17 +152,17 @@
 .st-key-kartu_kpi_kering { animation-delay: .08s; } .st-key-kartu_kpi_pasifik { animation-delay: .16s; } .st-key-kartu_kpi_hindia { animation-delay: .24s; }
 .st-key-bulanan .barlayer .point path { transform-box: fill-box; transform-origin: bottom; animation: tumbuh-atas .8s .2s cubic-bezier(.2, .7, .2, 1) both; }
 :is(.st-key-urut_tahun, .st-key-peringkat) .barlayer .point path { transform-box: fill-box; transform-origin: left; animation: tumbuh-kanan .8s .2s cubic-bezier(.2, .7, .2, 1) both; }
-:is(.st-key-garis_tahun, .st-key-iklim, .st-key-tren) .scatterlayer { animation: buka-barat 1.6s .2s cubic-bezier(.4, 0, .2, 1) both; }
+:is(.st-key-garis_tahun, .st-key-iklim, .st-key-sepuluh_tahun) .scatterlayer { animation: buka-barat 1.6s .2s cubic-bezier(.4, 0, .2, 1) both; }
 .st-key-selisih .barlayer { animation: buka-barat 1.3s .2s cubic-bezier(.4, 0, .2, 1) both; }
 @supports (animation-timeline: view()) {
-  [class*="st-key-kartu"]:not([class*="st-key-kartu_kpi"]) { animation: masuk linear both; animation-timeline: view(); animation-range: entry 0% entry 7rem; }
+  :is([class*="st-key-kartu"]:not([class*="st-key-kartu_kpi"]), [class*="st-key-insight_"]) { animation: masuk linear both; animation-timeline: view(); animation-range: entry 0% entry 7rem; }
 }
 @keyframes masuk { from { opacity: 0; transform: translateY(26px); } }
 @keyframes tumbuh-atas { from { transform: scaleY(0); } }
 @keyframes tumbuh-kanan { from { transform: scaleX(0); } }
 @keyframes buka-barat { from { clip-path: inset(-10% 100% -10% -2%); } to { clip-path: inset(-10% -2% -10% -2%); } }
 @keyframes buka-timur { from { clip-path: inset(0 0 0 100%); } to { clip-path: inset(0); } }
-.stApp:has(.adegan.diam) :is(.temuan, .mosaik img, .js-plotly-plot, .js-plotly-plot *, .mini i, [class*="st-key-kartu"], [data-testid="stPageLink"]) { animation: none !important; }
+.stApp:has(.adegan.diam) :is(.temuan, .mosaik img, .js-plotly-plot, .js-plotly-plot *, .mini i, [class*="st-key-kartu"], [class*="st-key-insight_"], [data-testid="stPageLink"]) { animation: none !important; }
 /* Gerak diatur tombol "Latar bergerak" di sidebar. Kalau animasi sistem dimatikan, kilatan satu layar tetap tidak ditampilkan */
 @media (prefers-reduced-motion: reduce) { .adegan .kilat { display: none; } }
 
@@ -198,6 +198,18 @@
 .daftar .jalur::after { content: ""; position: absolute; left: 50%; inset-block: 0; width: 2px; background: var(--abu-800); }
 .daftar .jalur i { display: block; height: 100%; border-radius: 4px; }
 .daftar .angka { text-align: right; font-weight: 500; }
+
+/* ---------- Insight: latar gelap supaya beda dari kartu grafik; melebar jadi dua kolom kalau tempatnya cukup ---------- */
+[class*="st-key-insight_"] { background: var(--abu-800); border-radius: 16px; padding: 1.5rem 1.6rem; height: 100%; container-type: inline-size; }
+.insight { display: grid; gap: 1.1rem; color: #fff; }
+.insight span { display: inline-block; background: #FFE58A; color: var(--abu-800); font-size: .8rem; font-weight: 600; border-radius: 99px; padding: .1rem .7rem; }
+.insight h3 { color: #fff; font-size: 1.3rem; font-weight: 600; line-height: 1.35; margin: .8rem 0 .7rem; padding: 0; text-wrap: balance; }
+.insight strong { display: block; font-size: 2.7rem; font-weight: 700; line-height: 1.05; letter-spacing: -.03em; color: #FFE58A; }
+.insight small { display: block; font-size: .9rem; color: #D0D5DD; margin-top: .4rem; }
+.insight p { font-size: .96rem; line-height: 1.6; color: #EAECF0; margin: 0 0 .7rem; max-width: 68ch; }
+.insight p b { color: #fff; font-weight: 600; }
+.insight .batas { font-size: .86rem; color: #B8C0CC; margin-bottom: 0; }
+@container (min-width: 760px) { .insight { grid-template-columns: 5fr 7fr; gap: 2.5rem; align-items: center; } }
 
 /* ---------- Tabel ---------- */
 .gulir { overflow-x: auto; }

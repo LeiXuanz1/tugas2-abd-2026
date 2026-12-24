@@ -1,6 +1,19 @@
-# Tugas 2: Data Product — Dashboard Analitik Interaktif
+# PantauKemarau: Dashboard Anomali Hujan dan Kekeringan Indonesia 2016–2025
 
-Template repositori tim untuk **Tugas 2** mata kuliah **Analisis Big Data** (S1 Teknik Informatika / Sistem Informasi).
+**Buka dashboard: https://pantaukemarau.streamlit.app**
+
+PantauKemarau mengubah 2.235.636 baris data cuaca harian (612 titik di 37 provinsi) menjadi jawaban atas satu pertanyaan: **apakah musim ini lebih kering dari biasanya, dan di mana?** Pengguna utamanya analis dinas pertanian dan BPBD di daerah.
+
+| Halaman | Yang dijawab |
+|---------|--------------|
+| Ringkasan | Seberapa kering atau basah musim terpilih, dibandingkan 10 tahun |
+| Peta | Di titik mana kekeringan terkonsentrasi; klik petak untuk melihat riwayatnya |
+| Tren dan iklim | Bulan mana yang menyimpang, dan hubungannya dengan ONI (El Niño) dan DMI (IOD) |
+| Provinsi | Provinsi mana yang paling menyimpang dan berapa lama periode keringnya |
+| Prakiraan | Seberapa tepat model menebak sifat hujan bulan berikutnya |
+| Data | Tabel per provinsi, unduhan CSV, sumber, dan definisi |
+
+Proyek kelompok **Segitiga Kotak** untuk **Tugas 2 Analisis Big Data** (S1 Teknik Informatika / Sistem Informasi).
 
 ---
 
@@ -91,7 +104,7 @@ Kelompok 2 orang: pemilik fork (@LeiXuanz1) merangkap **Repo & Deploy Maintainer
 ## Tautan Produk Data
 
 - **Live Dashboard (Streamlit Community Cloud):** https://pantaukemarau.streamlit.app
-- **Dataset Olahan (HuggingFace Datasets):** `https://huggingface.co/datasets/[username_hf]/agroklimat-indonesia` *(diisi setelah dataset diunggah)*
+- **Dataset Olahan (HuggingFace Datasets):** https://huggingface.co/datasets/theworldisugly/agroklimat-indonesia
 - **Video Presentasi (3–4 Menit):** `https://youtu.be/[video_id]` *(diisi di tahap Final Release, paling lambat Minggu 14)*
 
 Dashboard dikunjungi otomatis setiap 6 jam oleh workflow [`jaga_app_aktif.yml`](.github/workflows/jaga_app_aktif.yml) agar tidak tidur. Jika tetap muncul tombol **"Yes, get this app back up!"**, klik tombol itu dan tunggu kurang dari satu menit.
@@ -161,16 +174,24 @@ Streamlit Community Cloud **tidak memakai Docker**: environment dibangun dari `r
 │   └── workflows/
 │       ├── lint_check.yml       # CI GitHub Actions: compile, lint, test
 │       └── jaga_app_aktif.yml   # Cron setiap 6 jam: jaga dashboard Streamlit tetap aktif
+├── .streamlit/
+│   └── config.toml              # Tema dashboard
+├── aset/                        # Gaya CSS, logo, garis pantai, dan gambar latar per suasana
 ├── data/
-│   └── README.md                # Petunjuk pengunduhan dataset besar
+│   ├── external/indeks_iklim.csv  # ONI dan DMI bulanan 2016–2025 (NOAA CPC)
+│   └── README.md                # Petunjuk dataset dan cara menjalankan pipeline
 ├── docs/
-│   ├── architecture.md          # Dokumen Pitch & Arsitektur Data Product (Phase 1)
+│   ├── architecture.md          # Pitch dan arsitektur data product
 │   └── tutorial_deploy.md       # Tutorial deploy & CI/CD (Phase 3)
 ├── src/
-│   └── queries.py               # Modul kueri DuckDB dan transformasi Polars
-├── tests/
-│   └── test_queries.py          # Test otomatis (pytest), dijalankan CI
-├── app.py                       # Skrip utama aplikasi Streamlit
+│   ├── pipeline.py              # Unduh, validasi, dan transformasi data (DuckDB + Polars)
+│   ├── agregat.py               # Tabel agregat yang dibaca dashboard
+│   ├── model.py                 # Model prakiraan sifat hujan dan evaluasinya
+│   ├── queries.py               # Kueri berparameter ke Hugging Face lewat hf://
+│   ├── kueri_dashboard.py       # Kueri per musim untuk tampilan, di atas queries.py
+│   └── utas_data.py             # Satu utas tetap untuk DuckDB, Polars, dan PyArrow
+├── tests/                       # Test otomatis (pytest), dijalankan CI
+├── app.py                       # Aplikasi Streamlit, 6 halaman
 ├── Dockerfile                   # Container untuk menjalankan lokal (bukan untuk deploy)
 ├── identitas.md                 # Nama, NIM, akun GitHub, dan peran anggota
 ├── requirements.txt             # Daftar pustaka Python (juga dipakai Streamlit Community Cloud)
@@ -181,9 +202,15 @@ Streamlit Community Cloud **tidak memakai Docker**: environment dibangun dari `r
 
 ## Insight Utama
 
-Tuliskan minimal 5 temuan yang didukung data dari dashboard (satu butir per temuan, sebutkan angka/grafiknya).
+Semua angka hujan adalah persen dari rata-rata 2016–2025 untuk musim Agustus–Oktober, kecuali disebutkan lain. Versi lengkapnya, termasuk grafik pendukung, ada di dashboard pada kartu bertanda **Insight**.
 
-1. [Isi insight 1]
+1. **Kemarau 2019 adalah yang terkering dalam 10 tahun.** Hujannya 467 mm per titik, 65% dari biasanya (724 mm). Tahun 2023 menyusul dengan 70%. Dua musim yang kehilangan sekitar sepertiga hujannya terjadi dalam jarak empat tahun, jadi persiapan kekeringan lebih baik masuk anggaran rutin daripada menunggu status darurat. *(Halaman Ringkasan)*
+2. **Kemarau 2019 sangat kering, padahal El Niño sudah berlalu.** Rata-rata ONI hanya +0,3 (netral), tetapi DMI +0,98 (IOD positif kuat). Pada 2023 keduanya positif (+1,5 dan +0,87). Di 6 dari 7 kelompok pulau, anomali hujan lebih erat hubungannya dengan DMI daripada ONI, jadi DMI perlu dipantau bersama El Niño. Ini hubungan, bukan bukti sebab-akibat. *(Halaman Tren dan iklim)*
+3. **Rata-rata nasional menyembunyikan wilayah yang hampir tanpa hujan.** Pada 2019 hujan nasional masih 65%, tetapi Jawa dan Bali & Nusa Tenggara hanya 14%, sedangkan Papua 80%. Median hari kering berturut-turut 69 hari di Bali & Nusa Tenggara, 41 di Jawa, dan 6 di Papua. Bantuan air sebaiknya diprioritaskan ke selatan. *(Halaman Peta)*
+4. **Bali & Nusa Tenggara berbalik dari hampir tanpa hujan ke dua kali lipat biasanya.** Dari 14% pada 2019 (17 mm) menjadi 222% pada 2022 (285 mm); Jawa berayun serupa, dari 14% ke 185%. Rencana tanam dan embung tidak bisa bertumpu pada angka rata-rata. *(Halaman Provinsi)*
+5. **Model terlalu sering menebak normal, jadi bulan kering terlewat.** Pada data uji 2023–2025, model hanya mengenali 30% bulan kering, sedangkan tebakan sederhana (bulan depan sama dengan bulan ini) 51%. Macro-F1 model 39,5, kalah dari 47,9. Model ini belum layak untuk peringatan dini, dan hasilnya kami laporkan apa adanya. *(Halaman Prakiraan)*
+
+**Keterbatasan:** data berasal dari reanalisis, bukan pengukuran stasiun; rata-ratanya 10 tahun, bukan normal klimatologis 30 tahun; DKI Jakarta tidak memiliki titik data.
 
 ---
 
@@ -206,7 +233,7 @@ Karena tidak ada data pribadi yang diproses, kewajiban UU PDP tidak berlaku seca
 
 | Risiko | Contoh dampak | Penanganan di PantauKemarau |
 |--------|---------------|-----------------------------|
-| **Prakiraan model dianggap prakiraan resmi** | Petani atau dinas menunda tanam karena prakiraan "di bawah normal" yang ternyata keliru | Tab Prakiraan memuat keterangan bahwa hasil model adalah latihan akademik, menampilkan metrik akurasinya (macro-F1 dibandingkan baseline), dan mengarahkan pengguna ke prakiraan resmi BMKG |
+| **Prakiraan model dianggap prakiraan resmi** | Petani atau dinas menunda tanam karena prakiraan "di bawah normal" yang ternyata keliru | Halaman Prakiraan memuat keterangan bahwa hasil model adalah latihan akademik, menampilkan metrik akurasinya (macro-F1 dibandingkan baseline), dan mengarahkan pengguna ke prakiraan resmi BMKG |
 | **Rata-rata provinsi tidak mewakili** | Provinsi dengan sedikit titik grid (DIY 1 titik; Bali dan Banten 2 titik) tampak sama meyakinkannya dengan Kalimantan Barat (48 titik); DKI Jakarta tidak tercakup sama sekali | Jumlah titik grid per wilayah ditampilkan di tabel dan tooltip; ketiadaan DKI Jakarta dijelaskan di dashboard |
 | **Data cuaca yang tidak masuk akal** | Suhu maksimum 47,5 °C di Kalimantan Timur ikut memengaruhi rata-rata dan peringkat | Pipeline mengarantina nilai yang melanggar aturan validasi (per nilai, bukan per baris) ke tabel terpisah, sehingga nilai itu tidak ikut dihitung tetapi tetap tercatat |
 | **Label wilayah yang keliru** | 2 titik di Kepulauan Aru (Maluku) berlabel pulau "Papua", sehingga agregat per pulau sedikit bergeser | Label diperbaiki di tabel referensi wilayah dan koreksinya didokumentasikan di [`docs/architecture.md`](docs/architecture.md) |
@@ -314,5 +341,19 @@ Kelompok 2 orang: anggota yang merangkap Maintainer dinilai dengan rata-rata rub
 Wajib diisi oleh seluruh kelompok:
 - **Apakah menggunakan AI (ChatGPT / Claude / GitHub Copilot / LLM lain)?** Ya
 - **Jika Ya, sebutkan alat yang digunakan:** Claude (Anthropic)
-- **Komponen mana yang dibantu AI:** Phase 1: verifikasi konteks iklim (koreksi label El Niño 2019 menjadi IOD positif), penyusunan draf `docs/architecture.md` dan `data/README.md`. Semua hasil sudah ditinjau dan disesuaikan oleh anggota kelompok. [Perbarui setiap fase.]
+- **Komponen mana yang dibantu AI:**
+  - **Phase 1:** verifikasi konteks iklim (koreksi label El Niño 2019 menjadi IOD positif) serta draf `docs/architecture.md` dan `data/README.md`.
+  - **Data:** pengambilan nilai ONI dan DMI dari tabel NOAA, lalu dicocokkan oleh anggota tim dengan halaman NOAA; perbaikan `src/queries.py` untuk DuckDB 2.0.1. [Xwafcode: lengkapi bagian pipeline, agregat, model, dan test.]
+  - **Dashboard:** kode `app.py`, `src/kueri_dashboard.py`, `src/utas_data.py`, gaya CSS, gambar latar di `aset/`, serta pemilihan dan draf narasi insight. Angka insight dihitung langsung dari data oleh kode, bukan ditulis oleh AI.
+  - **Dokumentasi:** draf `README.md`, termasuk bagian etika data.
+  - Semua hasil ditinjau dan disesuaikan oleh anggota kelompok.
 - **Komitmen Tim:** Seluruh anggota tim memahami sepenuhnya kode yang diserahkan dan bertanggung jawab penuh atas integritas serta fungsionalitas aplikasi saat evaluasi/presentasi.
+
+---
+
+## Kredit
+
+- **Data cuaca:** Nationwide Agroclimatic Dataset for Indonesia, Mendeley Data, DOI [10.17632/3pfbdbzfff.3](https://doi.org/10.17632/3pfbdbzfff.3), lisensi CC BY 4.0. Diolah kembali oleh tim menjadi agregat bulanan.
+- **Indeks iklim:** ONI dan DMI dari NOAA Climate Prediction Center.
+- **Garis pantai:** Natural Earth (domain publik).
+- **Tata letak dashboard:** diadaptasi dari [TailAdmin](https://github.com/TailAdmin/tailadmin-free-tailwind-dashboard-template), lisensi MIT (lihat `aset/LISENSI-TailAdmin.txt`).

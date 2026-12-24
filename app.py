@@ -20,6 +20,7 @@ import streamlit as st
 from plotly.colors import sample_colorscale
 
 from src import kueri_dashboard as kueri
+from src import queries
 
 # --- Konstanta ------------------------------------------------------------------
 ASET = Path(__file__).parent / "aset"
@@ -156,8 +157,8 @@ def kartu_metrik(kunci: str, nama: str, nilai: str, delta: str, mini: str, warna
         st.html(mini)
 
 
-def rapikan(fig: go.Figure, tinggi: int, **layout) -> go.Figure:
-    """Gaya yang sama untuk semua grafik."""
+def rapikan(fig: go.Figure, tinggi: int, judul_x: str | None = None, judul_y: str | None = None, **layout) -> go.Figure:
+    """Gaya yang sama untuk semua grafik, termasuk label sumbunya."""
     fig.update_layout(
         height=tinggi, paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", separators=",.",
         font=dict(family="Outfit, sans-serif", size=13, color=ABU_500),
@@ -167,11 +168,86 @@ def rapikan(fig: go.Figure, tinggi: int, **layout) -> go.Figure:
     fig.update_layout(**{"margin": dict(l=0, r=0, t=10, b=0), **layout})
     fig.update_xaxes(showgrid=False, zeroline=False, linecolor=ABU_200, automargin=True, fixedrange=True)
     fig.update_yaxes(gridcolor=ABU_100, zeroline=False, automargin=True, fixedrange=True)
+    for ubah, judul in ((fig.update_xaxes, judul_x), (fig.update_yaxes, judul_y)):
+        if judul:
+            ubah(title=dict(text=judul, font=dict(size=13), standoff=10))
     return fig
 
 
 def tampilkan(fig: go.Figure, key: str, **opsi):
     return st.plotly_chart(fig, key=key, theme=None, config={"displayModeBar": False}, **opsi)
+
+
+# --- Insight: angkanya dihitung dari data lengkap, jadi tidak berubah mengikuti filter ---------
+SEMUA, KEMARAU = ((), (), 1), (8, 9, 10)
+
+
+def insight(kunci: str, judul: str, sorot: str, keterangan: str, bukti: str, makna: str, batas: str) -> None:
+    """Kartu narasi: temuan, angka utama, bukti, artinya bagi pengguna, lalu batasannya."""
+    with st.container(key=f"insight_{kunci}", height="stretch"):
+        st.html(f'<div class="insight"><div><span>Insight</span><h3>{escape(judul)}</h3><strong>{escape(sorot)}</strong><small>{escape(keterangan)}</small></div>'
+                f'<div><p>{escape(bukti)}</p><p><b>Artinya:</b> {escape(makna)}</p><p class="batas">{escape(batas)}</p></div></div>')
+
+
+def kemarau(pulau_dipilih: str | None = None) -> dict[int, dict]:
+    """KPI Agustus-Oktober per tahun, untuk seluruh Indonesia atau satu pulau."""
+    data = ambil("query_kpi", ((pulau_dipilih,), (), 1) if pulau_dipilih else SEMUA, KEMARAU)
+    return {b["tahun"]: b for b in data.iter_rows(named=True)}
+
+
+def insight_terkering() -> None:
+    d = kemarau()
+    a, b = d[2019], d[2023]
+    insight("terkering", "Kemarau 2019 adalah yang terkering dalam 10 tahun", f"{angka(a['pct_normal'])}%", "dari rata-rata hujan Agustus–Oktober",
+            f"Pada 2019 hujan hanya {angka(a['hujan_mm'])} mm per titik, padahal biasanya {angka(a['hujan_mm'] / a['pct_normal'] * 100)} mm. "
+            f"Tahun 2023 menyusul dengan {angka(b['pct_normal'])}%. Dua musim yang kehilangan sekitar sepertiga hujannya terjadi dalam jarak empat tahun.",
+            "bagi dinas pertanian, kekeringan berat bukan kejadian langka. Pompa, cadangan air, dan benih berumur pendek lebih baik masuk anggaran rutin daripada menunggu status darurat.",
+            "Batasan: sepuluh musim belum cukup untuk menyimpulkan bahwa kekeringan makin sering.")
+
+
+def insight_iod() -> None:
+    a, b = kemarau()[2019], kemarau()[2023]
+    insight("iod", "Kemarau 2019 sangat kering, padahal El Niño sudah berlalu", tanda(a["dmi"], 2), f"DMI Agustus–Oktober 2019, saat ONI hanya {tanda(a['oni'], 1)}",
+            f"El Niño sering dijadikan satu-satunya tanda bahaya. Pada Agustus–Oktober 2019 Samudra Pasifik rata-rata netral, tetapi Samudra Hindia mengalami IOD positif yang kuat, dan hujan tinggal {angka(a['pct_normal'])}%. "
+            f"Pada 2023 keduanya positif (ONI {tanda(b['oni'], 1)}, DMI {tanda(b['dmi'], 2)}) dan hujan {angka(b['pct_normal'])}%.",
+            "bagi BPBD, pantau DMI bersama ONI. Kalau hanya melihat El Niño, tanda bahaya kemarau 2019 akan terlewat.",
+            "Batasan: ini hubungan yang terlihat di data, bukan bukti sebab-akibat.")
+
+
+def insight_merata() -> None:
+    nasional, jawa, bali, papua = (kemarau(p)[2019] for p in (None, "Jawa", "Bali & Nusa Tenggara", "Papua"))
+    lama = dict(ambil("query_peta_grid", SEMUA, 2019, KEMARAU).group_by("pulau").agg(pl.col("kering_maks").median()).iter_rows())
+    insight("merata", "Rata-rata nasional menyembunyikan wilayah yang hampir tanpa hujan", f"{angka(jawa['pct_normal'])}%", "sisa hujan di Jawa, Agustus–Oktober 2019",
+            f"Secara nasional hujan 2019 masih {angka(nasional['pct_normal'])}% dari rata-rata. Namun di Jawa hanya {angka(jawa['pct_normal'])}% dan di Bali & Nusa Tenggara {angka(bali['pct_normal'])}%, "
+            f"sedangkan Papua {angka(papua['pct_normal'])}%. Median hari kering berturut-turut {angka(lama['Bali & Nusa Tenggara'])} hari di Bali & Nusa Tenggara, {angka(lama['Jawa'])} hari di Jawa, dan {angka(lama['Papua'])} hari di Papua.",
+            "bantuan air dan pompa sebaiknya diprioritaskan ke Jawa, Bali, dan Nusa Tenggara. Keputusan yang hanya melihat angka nasional akan meremehkan keadaan di sana.",
+            "Batasan: Bali dan Banten hanya punya 2 titik data, DI Yogyakarta 1 titik.")
+
+
+def insight_berbalik() -> None:
+    d, jawa = kemarau("Bali & Nusa Tenggara"), kemarau("Jawa")
+    a, b = d[2019], d[2022]
+    insight("berbalik", "Bali & Nusa Tenggara berbalik dari hampir tanpa hujan ke dua kali lipat biasanya", f"{angka(a['pct_normal'])}% → {angka(b['pct_normal'])}%",
+            "dari rata-rata, Agustus–Oktober 2019 dan 2022",
+            f"Hujan musim ini hanya {angka(a['hujan_mm'])} mm per titik pada 2019, lalu {angka(b['hujan_mm'])} mm pada 2022. Biasanya {angka(a['hujan_mm'] / a['pct_normal'] * 100)} mm. "
+            f"Jawa mengalami ayunan serupa, dari {angka(jawa[2019]['pct_normal'])}% ke {angka(jawa[2022]['pct_normal'])}%.",
+            "rencana tanam dan pengelolaan embung di wilayah ini tidak bisa bertumpu pada angka rata-rata. Tahun basah adalah kesempatan menampung air untuk tahun kering berikutnya.",
+            "Batasan: hujan normalnya kecil, jadi selisih sedikit saja menghasilkan persentase yang besar.")
+
+
+def insight_model(model: dict, dasar_model: dict) -> None:
+    m, d = (json.loads(x["cm_json"]) for x in (model, dasar_model))  # baris: kenyataan, kolom: tebakan
+    total, kering = sum(map(sum, m)), sum(m[0])
+    tebak_normal, nyata_normal = 100 * sum(b[1] for b in m) / total, 100 * sum(m[1]) / total
+    kenal, kenal_dasar = 100 * m[0][0] / kering, 100 * d[0][0] / kering
+    menang = model["macro_f1"] > dasar_model["macro_f1"]
+    insight("model", "Model terlalu sering menebak normal, jadi bulan kering terlewat" if tebak_normal - nyata_normal > 15 else f"Model mengenali {angka(kenal)}% bulan kering",
+            f"{angka(kenal)}%", f"bulan kering yang dikenali model. Tebakan sederhana: {angka(kenal_dasar)}%",
+            f"Dari {angka(kering)} bulan kering di data uji, model menangkap {angka(m[0][0])}. Model menebak normal pada {angka(tebak_normal)}% kasus, padahal yang benar-benar normal {angka(nyata_normal)}%. "
+            f"Macro-F1 model {angka(model['macro_f1'] * 100, 1)}, tebakan sederhana {angka(dasar_model['macro_f1'] * 100, 1)}.",
+            ("hasil ini menunjukkan ada pola yang bisa dipelajari, tetapi tetap perlu didampingi prakiraan BMKG." if menang else
+             "model ini belum layak dipakai untuk peringatan dini. Kesalahan yang paling merugikan adalah menyebut normal ketika bulan depan ternyata kering, karena petani tidak sempat bersiap."),
+            f"Batasan: data latih hanya 2016–2022, {angka(model['n_latih'])} bulan-provinsi, dan provinsi yang berdekatan cenderung mirip.")
 
 
 # --- Peta (dipakai di Ringkasan dan Peta) -------------------------------------------------
@@ -379,7 +455,7 @@ def halaman_ringkasan() -> None:
         fig.add_scatter(x=BULAN, y=data["normal_mm"].to_list(), mode="markers", name="Rata-rata",
                         marker=dict(symbol="line-ew", size=16, line=dict(color=ABU_800, width=2)),
                         hovertemplate="Rata-rata %{x}: %{y:.0f} mm<extra></extra>")
-        tampilkan(rapikan(fig, 330, showlegend=False, yaxis=dict(ticksuffix=" mm", nticks=6)), "bulanan")
+        tampilkan(rapikan(fig, 330, "Bulan", "Hujan (mm)", showlegend=False, yaxis=dict(nticks=6)), "bulanan")
     with kanan, st.container(key="kartu_urut", height="stretch"):
         sebutan = "yang terkering" if peringkat == 1 else "yang terbasah" if peringkat == 10 else f"terkering ke-{peringkat}"
         kepala(f"{tahun} adalah {sebutan} dari 10 tahun", f"Hujan {musim}, persen dari rata-rata")
@@ -388,12 +464,13 @@ def halaman_ringkasan() -> None:
             marker_color=[(KERING if v < 100 else BASAH) if t == tahun else ABU_200 for t, v in urut.select("tahun", "pct_normal").rows()],
             text=[f"{v:.0f}%" for v in urut["pct_normal"]], textposition="outside", textfont=dict(color=ABU_800), cliponaxis=False,
             hovertemplate="%{y}: %{x:.0f}% dari rata-rata<extra></extra>"))
-        rapikan(fig, 330, yaxis=dict(type="category", autorange="reversed", showgrid=False),
-                xaxis=dict(visible=False, range=[0, max(urut["pct_normal"].max() * 1.15, 120)]))
+        rapikan(fig, 330, "Persen dari rata-rata", "Tahun", yaxis=dict(type="category", autorange="reversed", showgrid=False),
+                xaxis=dict(showticklabels=False, showline=False, range=[0, max(urut["pct_normal"].max() * 1.15, 120)]))
         fig.add_vline(x=100, line=dict(color=ABU_300, dash="dot", width=1.5), layer="below")
         tampilkan(fig, "urut_tahun")
 
-    with st.container(key="kartu_tren"):
+    kiri, kanan = st.columns([8, 4], gap="medium")
+    with kiri, st.container(key="kartu_tren", height="stretch"):
         tiga = [str(t) for t in urut["tahun"].head(3)]
         kepala(f"Tiga musim terkering: {tiga[0]}, {tiga[1]}, dan {tiga[2]}", f"Hujan per bulan selama 10 tahun, {nama_wilayah}. Bagian abu-abu adalah {tahun}.")
         fig = go.Figure(go.Scatter(x=tren["bulan"].to_list(), y=tren["normal_mm"].to_list(), name="Rata-rata", mode="lines",
@@ -403,8 +480,10 @@ def halaman_ringkasan() -> None:
                         fillgradient=dict(type="vertical", colorscale=[[0, "rgba(21,112,239,0)"], [1, "rgba(21,112,239,.22)"]]),
                         hovertemplate="Hujan: %{y:.0f} mm<extra></extra>")
         fig.add_vrect(x0=f"{tahun}-01-01", x1=f"{tahun}-12-31", fillcolor=ABU_800, opacity=0.06, line_width=0)
-        tampilkan(rapikan(fig, 300, hovermode="x unified", margin=dict(l=0, r=0, t=34, b=0), xaxis=dict(hoverformat="%m/%Y", dtick="M12", tickformat="%Y"),
-                          yaxis=dict(ticksuffix=" mm", nticks=5, rangemode="tozero")), "sepuluh_tahun")
+        tampilkan(rapikan(fig, 430, "Tahun", "Hujan (mm)", hovermode="x unified", margin=dict(l=0, r=0, t=34, b=0), xaxis=dict(hoverformat="%m/%Y", dtick="M12", tickformat="%Y"),
+                          yaxis=dict(nticks=6, rangemode="tozero")), "sepuluh_tahun")
+    with kanan:
+        insight_terkering()
 
     detail = ambil("query_tabel_detail", wilayah, tahun, bulan)
     kelas = [sifat_hujan(v)[0] for v in detail["pct_normal"]]
@@ -452,6 +531,7 @@ def halaman_peta() -> None:
                 tampilkan(fig, "peta_animasi")
     else:
         peta_klik()
+    insight_merata()
     ringkasan_peta()
 
 
@@ -482,7 +562,7 @@ def ringkasan_peta() -> None:
                                marker_color=[KERING if k < 4 else "#98A2B3" if k < 6 else BASAH for k in range(15)],
                                customdata=[f"{k * 20}–{k * 20 + 20}%" for k in range(15)], hovertemplate="%{customdata}: %{y} titik<extra></extra>"))
         fig.add_vline(x=100, line=dict(color=ABU_800, dash="dot", width=1.5))
-        tampilkan(rapikan(fig, 200, barcornerradius=3, xaxis=dict(tickvals=[0, 100, 200, 300], ticktext=["0%", "100%", "200%", "300%+"]), yaxis=dict(nticks=4)), "sebaran")
+        tampilkan(rapikan(fig, 220, "Hujan, persen dari rata-rata", "Jumlah titik", barcornerradius=3, xaxis=dict(tickvals=[0, 100, 200, 300], ticktext=["0%", "100%", "200%", "300%+"]), yaxis=dict(nticks=4)), "sebaran")
         st.html('<div class="chip-baris">' + lencana(f"{jumlah[0]} bawah normal", "kering") + lencana(f"{jumlah[1]} normal")
                 + lencana(f"{jumlah[2]} atas normal", "basah") + "</div>")
 
@@ -527,11 +607,23 @@ def peta_klik() -> None:
             marker_color=[(KERING if persen < 100 else BASAH) if t == tahun else ABU_200 for t in seri["tahun"]],
             hovertemplate="%{x}: %{y:.0f} mm<extra></extra>"))
         fig.add_hline(y=seri["normal_mm"][0], line=dict(color=ABU_800, dash="dot", width=1.5))
-        tampilkan(rapikan(fig, 270, xaxis=dict(tickvals=[2016, 2019, 2022, 2025]), yaxis=dict(nticks=5)), "seri_titik")
+        tampilkan(rapikan(fig, 280, "Tahun", "Hujan (mm)", xaxis=dict(tickvals=[2016, 2019, 2022, 2025]), yaxis=dict(nticks=5)), "seri_titik")
         st.caption(f"Hujan {musim} per tahun (mm). Garis titik-titik: rata-rata.")
         st.html(f'<table class="tabel"><tr><td>Hujan {tahun}</td><td class="kanan"><b>{angka(lokasi["hujan_mm"])} mm</b></td></tr>'
                 f'<tr><td>Dari rata-rata</td><td class="kanan"><b>{angka(persen)}%</b></td></tr>'
                 f'<tr><td>Kering terpanjang</td><td class="kanan"><b>{lokasi["kering_maks"]} hari</b></td></tr></table>')
+
+
+@st.cache_data(ttl="1h", show_spinner="Menghitung korelasi...")
+def korelasi_jeda() -> pl.DataFrame:
+    """Korelasi terkuat ONI dan DMI dengan anomali hujan tiap pulau, jeda 0-6 bulan (src/queries.py)."""
+    def hitung() -> pl.DataFrame:
+        con = queries.get_koneksi(use_httpfs=queries._resolve_base(None).startswith("hf://"))
+        try:
+            return queries.hitung_korelasi_lag(queries.query_tren_bulanan(con), queries.query_indeks_iklim(con), max_lag=6)
+        finally:
+            con.close()
+    return jalankan(hitung).with_columns(pl.col("pulau").replace(kueri.NAMA_PULAU))
 
 
 def halaman_tren() -> None:
@@ -550,7 +642,7 @@ def halaman_tren() -> None:
         fig.add_scatter(x=BULAN, y=per_tahun.filter(pl.col("tahun") == tahun)["hujan_mm"].to_list(), mode="lines+markers", name=str(tahun),
                         line=dict(color=BASAH, width=3), marker=dict(size=7, color="#FFFFFF", line=dict(color=BASAH, width=2)),
                         hovertemplate=f"{tahun}, %{{x}}: %{{y:.0f}} mm<extra></extra>")
-        tampilkan(rapikan(fig, 380, margin=dict(l=0, r=0, t=36, b=0), yaxis=dict(ticksuffix=" mm", nticks=6)), "garis_tahun")
+        tampilkan(rapikan(fig, 380, "Bulan", "Hujan (mm)", margin=dict(l=0, r=0, t=36, b=0), yaxis=dict(nticks=6)), "garis_tahun")
 
     sorot = dict(x0=f"{tahun}-01-01", x1=f"{tahun}-12-31", fillcolor=ABU_800, opacity=0.06, line_width=0)
     with st.container(key="kartu_selisih"):
@@ -562,8 +654,9 @@ def halaman_tren() -> None:
         fig = go.Figure(go.Bar(x=tren["bulan"].to_list(), y=selisih, marker_color=[KERING if s < 0 else BASAH for s in selisih],
                                hovertemplate="%{x|%m/%Y}: %{y:+.0f}%<extra></extra>"))
         fig.add_vrect(**sorot)
-        tampilkan(rapikan(fig, 270, barcornerradius=2, bargap=0.25, xaxis=dict(dtick="M12", tickformat="%Y"), yaxis=dict(ticksuffix="%", nticks=5)), "selisih")
-    with st.container(key="kartu_iklim"):
+        tampilkan(rapikan(fig, 280, "Tahun", "Selisih (%)", barcornerradius=2, bargap=0.25, xaxis=dict(dtick="M12", tickformat="%Y"), yaxis=dict(nticks=5)), "selisih")
+    kiri, kanan = st.columns([8, 4], gap="medium")
+    with kiri, st.container(key="kartu_iklim", height="stretch"):
         puncak = {k: max(ini[k].to_list(), key=abs) for k in ("oni", "dmi")}
         kepala(f"Di {tahun}, ONI mencapai {tanda(puncak['oni'], 1)} dan DMI {tanda(puncak['dmi'], 2)}", "Suhu laut, °C. ONI di atas +0,5 berarti El Niño; DMI di atas +0,4 berarti IOD positif.")
         fig = go.Figure()
@@ -572,7 +665,26 @@ def halaman_tren() -> None:
                             hovertemplate=f"{kolom.upper()} %{{x|%m/%Y}}: %{{y:+.2f}}<extra></extra>")
         fig.add_hline(y=0, line=dict(color=ABU_300, width=1))
         fig.add_vrect(**sorot)
-        tampilkan(rapikan(fig, 300, margin=dict(l=0, r=0, t=36, b=0), xaxis=dict(dtick="M12", tickformat="%Y"), yaxis=dict(nticks=6)), "iklim")
+        tampilkan(rapikan(fig, 430, "Tahun", "Indeks (°C)", margin=dict(l=0, r=0, t=36, b=0), xaxis=dict(dtick="M12", tickformat="%Y"), yaxis=dict(nticks=6)), "iklim")
+    with kanan:
+        insight_iod()
+
+    with st.container(key="kartu_korelasi"):
+        korelasi = korelasi_jeda()
+        r = {(b["pulau"], b["indeks"]): b for b in korelasi.iter_rows(named=True)}
+        urutan = sorted({p for p, _ in r}, key=lambda p: r[p, "DMI"]["korelasi"] or 0)
+        lebih_erat = sum(abs(r[p, "DMI"]["korelasi"] or 0) > abs(r[p, "ONI"]["korelasi"] or 0) for p in urutan)
+        kepala(f"Hujan lebih erat hubungannya dengan DMI daripada ONI di {lebih_erat} dari {len(urutan)} pulau",
+               "Korelasi dengan anomali hujan bulanan 2016–2025. Dicoba jeda 0–6 bulan, yang ditampilkan jeda terkuat; tanpa tanda kurung berarti tanpa jeda. Negatif berarti indeks naik, hujan turun. Tidak mengikuti filter.")
+        fig = go.Figure()
+        for indeks, warna in (("ONI", WARNA_ONI), ("DMI", WARNA_DMI)):
+            nilai = [r[p, indeks] for p in urutan]
+            fig.add_bar(y=urutan, x=[b["korelasi"] for b in nilai], name=indeks, orientation="h", marker_color=warna, width=0.36,
+                        text=[tanda(b["korelasi"], 2) + (f" ({b['lag_terbaik']} bln)" if b["lag_terbaik"] else "") for b in nilai], textposition="outside", cliponaxis=False,
+                        customdata=[b["lag_terbaik"] for b in nilai], hovertemplate="%{y}: %{x:.2f}, jeda %{customdata} bulan<extra>" + indeks + "</extra>")
+        fig.add_vline(x=0, line=dict(color=ABU_300, width=1))
+        tampilkan(rapikan(fig, 460, "Korelasi (−1 sampai +1)", "Pulau", barmode="group", margin=dict(l=0, r=0, t=36, b=0), xaxis=dict(range=[-0.95, 0.75]),
+                          yaxis=dict(autorange="reversed", showgrid=False), legend=dict(traceorder="normal")), "korelasi")
 
 
 def halaman_provinsi() -> None:
@@ -586,7 +698,7 @@ def halaman_provinsi() -> None:
         nilai = {(b["provinsi"], b["bulan_ke"]): b["pct_normal"] for b in ambil("query_heatmap_anomali", wilayah, tahun).iter_rows(named=True)}
         fig = go.Figure(go.Heatmap(x=BULAN, y=label, z=[[nilai.get((p, m)) for m in range(1, 13)] for p in urutan], colorscale=SKALA, zmin=0, zmax=200,
                                    xgap=3, ygap=3, showscale=False, hovertemplate="%{y}, %{x}: %{z:.0f}%<extra></extra>"))
-        rapikan(fig, tinggi, yaxis=dict(autorange="reversed"), xaxis=dict(side="top", showline=False))
+        rapikan(fig, tinggi + 20, "Bulan", "Provinsi", yaxis=dict(autorange="reversed"), xaxis=dict(side="top", showline=False))
         tampilkan(fig, "panas")
     with kanan, st.container(key="kartu_peringkat", height="stretch"):
         kepala(f"{singkat(urutan[0])} paling kering, {angka(detail['pct_normal'][0])}% dari rata-rata",
@@ -595,10 +707,11 @@ def halaman_provinsi() -> None:
                                marker_color=[KERING if v < 100 else BASAH for v in detail["pct_normal"]],
                                text=[f"{v:.0f}%" for v in detail["pct_normal"]], textposition="outside", textfont=dict(color=ABU_800), cliponaxis=False,
                                hovertemplate="%{y}: %{x:.0f}%<extra></extra>"))
-        rapikan(fig, tinggi, yaxis=dict(autorange="reversed"), xaxis=dict(visible=False, range=[0, max(detail["pct_normal"].max() * 1.18, 120)]))
+        rapikan(fig, tinggi + 20, "Persen dari rata-rata", "Provinsi", yaxis=dict(autorange="reversed"), xaxis=dict(showticklabels=False, showline=False, range=[0, max(detail["pct_normal"].max() * 1.18, 120)]))
         fig.add_vline(x=100, line=dict(color=ABU_300, dash="dot", width=1.5), layer="below")
         tampilkan(fig, "peringkat")
-    with st.container(key="kartu_kotak"):
+    kiri, kanan = st.columns([7, 5], gap="medium")
+    with kiri, st.container(key="kartu_kotak", height="stretch"):
         titik = ambil("query_peta_grid", wilayah, tahun, bulan)
         median = titik.group_by("pulau").agg(pl.col("kering_maks").median()).sort("kering_maks", "pulau")
         kepala(f"{median['pulau'][-1]} paling lama kering, median {angka(median['kering_maks'][-1])} hari",
@@ -607,8 +720,10 @@ def halaman_provinsi() -> None:
         for nama in median["pulau"]:
             fig.add_box(x=titik.filter(pl.col("pulau") == nama)["kering_maks"].to_list(), name=nama, boxpoints="outliers",
                         line=dict(color=KERING, width=1.8), fillcolor="#FEF1E7", marker=dict(size=5), showlegend=False)
-        rapikan(fig, 70 + 50 * len(fig.data), xaxis=dict(ticksuffix=" hari", showgrid=True, gridcolor=ABU_100))
+        rapikan(fig, max(90 + 50 * len(fig.data), 260), "Hari kering berturut-turut", "Pulau", xaxis=dict(showgrid=True, gridcolor=ABU_100))
         tampilkan(fig, "kotak")
+    with kanan:
+        insight_berbalik()
 
 
 def halaman_prakiraan() -> None:
@@ -628,7 +743,7 @@ def halaman_prakiraan() -> None:
             nilai = [isi["akurasi"] * 100, isi["macro_f1"] * 100]
             fig.add_bar(y=["Akurasi", "Macro-F1"], x=nilai, name=nama, orientation="h", marker_color=warna, width=0.34,
                         text=[angka(v, 1) for v in nilai], textposition="outside", cliponaxis=False, hovertemplate="%{y}: %{x:.1f}<extra>" + nama + "</extra>")
-        rapikan(fig, 250, barmode="group", margin=dict(l=0, r=0, t=34, b=0), xaxis=dict(title=dict(text="Skor 0–100, makin tinggi makin baik", font=dict(size=13), standoff=12), range=[0, 100]),
+        rapikan(fig, 250, "Skor 0–100, makin tinggi makin baik", barmode="group", margin=dict(l=0, r=0, t=34, b=0), xaxis=dict(range=[0, 100]),
                 yaxis=dict(showgrid=False), legend=dict(orientation="h", y=1.02, yanchor="bottom", x=0, traceorder="reversed"))
         tampilkan(fig, "metrik_model")
         st.warning("Hasil latihan akademik, bukan prakiraan resmi. Untuk keputusan tanam atau siaga bencana, "
@@ -641,6 +756,20 @@ def halaman_prakiraan() -> None:
             ("Keluaran", "Bawah normal, normal, atau atas normal"),
             ("Data latih", f"2016–2022, {angka(model['n_latih'])} bulan-provinsi"),
             ("Data uji", "2023–2025, tidak dipakai saat melatih"))) + "</table>")
+
+    kiri, kanan = st.columns([7, 5], gap="medium")
+    with kiri, st.container(key="kartu_matriks", height="stretch"):
+        matriks = json.loads(model["cm_json"])
+        kepala("Di mana model salah menebak", "Matriks kebingungan data uji. Baris: kenyataan. Kolom: tebakan model. Kotak miring dari kiri atas ke kanan bawah adalah tebakan yang benar.")
+        nama = ["Bawah normal", "Normal", "Atas normal"]
+        persen = [[100 * v / max(sum(b), 1) for v in b] for b in matriks]
+        fig = go.Figure(go.Heatmap(
+            x=nama, y=nama, z=persen, text=[[f"{angka(v)}<br>{angka(p)}%" for v, p in zip(b, c)] for b, c in zip(matriks, persen)], texttemplate="%{text}",
+            colorscale=[[0, "#F2F4F7"], [1, "#98A2B3"]], zmin=0, zmax=100, xgap=4, ygap=4, showscale=False, textfont=dict(size=15, color=ABU_800),
+            hovertemplate="Kenyataan %{y}, ditebak %{x}: %{z:.0f}%<extra></extra>"))
+        tampilkan(rapikan(fig, 360, "Tebakan model", "Kenyataan", yaxis=dict(autorange="reversed", showgrid=False), xaxis=dict(showline=False)), "matriks")
+    with kanan:
+        insight_model(model, dasar_model)
 
     with st.container(key="kartu_tebakan"):
         if tahun < 2023:
@@ -666,7 +795,7 @@ def halaman_prakiraan() -> None:
             colorscale=[[0, "#F6A36B"], [0.33, "#F6A36B"], [0.33, "#E4E7EC"], [0.67, "#E4E7EC"], [0.67, "#84B4F6"], [1, "#84B4F6"]],
             zmin=0, zmax=2, xgap=3, ygap=3, showscale=False, textfont=dict(size=15, color=ABU_800),
             hovertemplate="%{y}, %{x}<br>Tebakan: %{customdata[0]}<br>Kenyataan: %{customdata[1]}<extra></extra>"))
-        tampilkan(rapikan(fig, 70 + 25 * len(urutan), yaxis=dict(autorange="reversed", showgrid=False), xaxis=dict(side="top", showline=False, showgrid=False)), "tebakan")
+        tampilkan(rapikan(fig, 90 + 25 * len(urutan), "Bulan", "Provinsi", yaxis=dict(autorange="reversed", showgrid=False), xaxis=dict(side="top", showline=False, showgrid=False)), "tebakan")
 
 
 def halaman_data() -> None:
