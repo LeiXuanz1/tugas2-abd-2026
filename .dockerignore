@@ -1,0 +1,7 @@
+.git
+.venv
+.env
+.streamlit/secrets.toml
+data/unduhan
+**/*.parquet
+**/__pycache__

@@ -214,7 +214,7 @@ Sifat **idempoten**, **fail fast** (validasi skema), dan **reprodusibel** wajib 
 - **Agregat:** `GROUP BY date_trunc('month', tanggal), provinsi`. Baseline per bulan kalender: `AVG(hujan) OVER (PARTITION BY provinsi, bulan)` dan `STDDEV_SAMP(...)`. Ambang ekstrem per titik: `QUANTILE_CONT(hujan_mm, 0.99) OVER (PARTITION BY grid_id)`. Hasil ditulis dengan `COPY ... TO ... (FORMAT parquet)`.
 
 **Di dashboard (`src/queries.py`, tanpa `import streamlit`, sehingga bisa diuji di notebook):**
-- Sumber data: `read_parquet('hf://datasets/<akun-hf>/agroklimat-indonesia/agregat/...')`. Repo dataset bersifat publik, sehingga tidak perlu token.
+- Sumber data: `read_parquet('hf://datasets/theworldisugly/agroklimat-indonesia/agregat/...')`. Repo dataset bersifat publik, sehingga tidak perlu token.
 - `bangun_filter(pulau, provinsi, bulan_awal, bulan_akhir, musim)` → `(where, params)` dengan placeholder `?`. Nilai dari widget tidak pernah disisipkan dengan f-string. Nama variabel yang dipilih pengguna (hujan / neraca air / suhu) divalidasi dengan **whitelist**.
 - `query_peta_grid`, `query_indeks_iklim`, `query_prakiraan`, dan `query_tren_bulanan` dipakai dashboard. `hitung_korelasi_lag` menghitung korelasi ONI/DMI dengan jeda 0–6 bulan.
 
