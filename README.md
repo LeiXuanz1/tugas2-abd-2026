@@ -105,7 +105,7 @@ Kelompok 2 orang: pemilik fork (@LeiXuanz1) merangkap **Repo & Deploy Maintainer
 
 - **Live Dashboard (Streamlit Community Cloud):** https://pantaukemarau.streamlit.app
 - **Dataset Olahan (HuggingFace Datasets):** https://huggingface.co/datasets/theworldisugly/agroklimat-indonesia
-- **Video Presentasi (3–4 Menit):** `https://youtu.be/[video_id]` *(diisi di tahap Final Release, paling lambat Minggu 14)*
+- **Video Presentasi (3–4 Menit):** https://youtu.be/Otk8MHvmzSA
 
 Dashboard dikunjungi otomatis setiap 6 jam oleh workflow [`jaga_app_aktif.yml`](.github/workflows/jaga_app_aktif.yml) agar tidak tidur. Jika tetap muncul tombol **"Yes, get this app back up!"**, klik tombol itu dan tunggu kurang dari satu menit.
 
@@ -340,13 +340,13 @@ Kelompok 2 orang: anggota yang merangkap Maintainer dinilai dengan rata-rata rub
 
 Wajib diisi oleh seluruh kelompok:
 - **Apakah menggunakan AI (ChatGPT / Claude / GitHub Copilot / LLM lain)?** Ya
-- **Jika Ya, sebutkan alat yang digunakan:** Claude (Anthropic)
+- **Jika Ya, sebutkan alat yang digunakan:** Claude (Anthropic) dan Gemini (Google Antigravity)
 - **Komponen mana yang dibantu AI:**
   - **Phase 1:** verifikasi konteks iklim (koreksi label El Niño 2019 menjadi IOD positif) serta draf `docs/architecture.md` dan `data/README.md`.
-  - **Data:** pengambilan nilai ONI dan DMI dari tabel NOAA, lalu dicocokkan oleh anggota tim dengan halaman NOAA; perbaikan `src/queries.py` untuk DuckDB 2.0.1.
+  - **Data & Backend:** pengambilan nilai ONI dan DMI dari tabel NOAA, lalu dicocokkan oleh anggota tim dengan halaman NOAA; penyusunan draf kode `src/pipeline.py`, `src/agregat.py`, `src/model.py`, `src/queries.py` (termasuk perbaikan kompatibilitas DuckDB 2.0.1), serta unit test di `tests/`.
   - **Dashboard:** kode `app.py`, gaya CSS, gambar latar di `aset/`. Angka insight dihitung langsung dari data oleh kode, bukan ditulis oleh AI.
   - **Dokumentasi:** draf `README.md`, termasuk bagian etika data.
-  - Semua hasil ditinjau dan disesuaikan oleh anggota kelompok.
+  - Semua hasil ditinjau, diuji, dan disesuaikan oleh anggota kelompok.
 - **Komitmen Tim:** Seluruh anggota tim memahami sepenuhnya kode yang diserahkan dan bertanggung jawab penuh atas integritas serta fungsionalitas aplikasi saat evaluasi/presentasi.
 
 ---
