@@ -105,7 +105,7 @@ Kelompok 2 orang: pemilik fork (@LeiXuanz1) merangkap **Repo & Deploy Maintainer
 
 - **Live Dashboard (Streamlit Community Cloud):** https://pantaukemarau.streamlit.app
 - **Dataset Olahan (HuggingFace Datasets):** https://huggingface.co/datasets/theworldisugly/agroklimat-indonesia
-- **Video Presentasi (3–4 Menit):** `https://youtu.be/[video_id]` *(diisi di tahap Final Release, paling lambat Minggu 14)*
+- **Video Presentasi (3–4 Menit):** https://youtu.be/Otk8MHvmzSA
 
 Dashboard dikunjungi otomatis setiap 6 jam oleh workflow [`jaga_app_aktif.yml`](.github/workflows/jaga_app_aktif.yml) agar tidak tidur. Jika tetap muncul tombol **"Yes, get this app back up!"**, klik tombol itu dan tunggu kurang dari satu menit.
 
