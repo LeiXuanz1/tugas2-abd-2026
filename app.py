@@ -201,7 +201,7 @@ def insight_terkering() -> None:
     insight("terkering", "Kemarau 2019 adalah yang terkering dalam 10 tahun", f"{angka(a['pct_normal'])}%", "dari rata-rata hujan Agustus–Oktober",
             f"Pada 2019 hujan hanya {angka(a['hujan_mm'])} mm per titik, padahal biasanya {angka(a['hujan_mm'] / a['pct_normal'] * 100)} mm. "
             f"Tahun 2023 menyusul dengan {angka(b['pct_normal'])}%. Dua musim yang kehilangan sekitar sepertiga hujannya terjadi dalam jarak empat tahun.",
-            "bagi dinas pertanian, kekeringan berat bukan kejadian langka. Pompa, cadangan air, dan benih berumur pendek lebih baik masuk anggaran rutin daripada menunggu status darurat.",
+            "dalam 10 tahun, kemarau separah ini sudah terjadi 2 kali yaitu pada 2019 dan 2023. Jadi cadangan air dan benih berumur pendek perlu dipersiapkan dengan baik.",
             "Batasan: sepuluh musim belum cukup untuk menyimpulkan bahwa kekeringan makin sering.")
 
 
@@ -210,7 +210,7 @@ def insight_iod() -> None:
     insight("iod", "Kemarau 2019 sangat kering, padahal El Niño sudah berlalu", tanda(a["dmi"], 2), f"DMI Agustus–Oktober 2019, saat ONI hanya {tanda(a['oni'], 1)}",
             f"El Niño sering dijadikan satu-satunya tanda bahaya. Pada Agustus–Oktober 2019 Samudra Pasifik rata-rata netral, tetapi Samudra Hindia mengalami IOD positif yang kuat, dan hujan tinggal {angka(a['pct_normal'])}%. "
             f"Pada 2023 keduanya positif (ONI {tanda(b['oni'], 1)}, DMI {tanda(b['dmi'], 2)}) dan hujan {angka(b['pct_normal'])}%.",
-            "bagi BPBD, pantau DMI bersama ONI. Kalau hanya melihat El Niño, tanda bahaya kemarau 2019 akan terlewat.",
+            "BPBD juga perlu memperhatikan DMI, tidak hanya El Niño. Pada 2019 El Niño sudah lewat, tetapi DMI sedang tinggi dan hujan tetap jauh di bawah biasanya.",
             "Batasan: ini hubungan yang terlihat di data, bukan bukti sebab-akibat.")
 
 
@@ -220,7 +220,7 @@ def insight_merata() -> None:
     insight("merata", "Rata-rata nasional menyembunyikan wilayah yang hampir tanpa hujan", f"{angka(jawa['pct_normal'])}%", "sisa hujan di Jawa, Agustus–Oktober 2019",
             f"Secara nasional hujan 2019 masih {angka(nasional['pct_normal'])}% dari rata-rata. Namun di Jawa hanya {angka(jawa['pct_normal'])}% dan di Bali & Nusa Tenggara {angka(bali['pct_normal'])}%, "
             f"sedangkan Papua {angka(papua['pct_normal'])}%. Median hari kering berturut-turut {angka(lama['Bali & Nusa Tenggara'])} hari di Bali & Nusa Tenggara, {angka(lama['Jawa'])} hari di Jawa, dan {angka(lama['Papua'])} hari di Papua.",
-            "bantuan air dan pompa sebaiknya diprioritaskan ke Jawa, Bali, dan Nusa Tenggara. Keputusan yang hanya melihat angka nasional akan meremehkan keadaan di sana.",
+            "bantuan air sebaiknya didahulukan ke Jawa, Bali, dan Nusa Tenggara. Kalau hanya melihat angka nasional, seseorang bisa mengira keadaannya tidak separah itu.",
             "Batasan: Bali dan Banten hanya punya 2 titik data, DI Yogyakarta 1 titik.")
 
 
@@ -231,7 +231,7 @@ def insight_berbalik() -> None:
             "dari rata-rata, Agustus–Oktober 2019 dan 2022",
             f"Hujan musim ini hanya {angka(a['hujan_mm'])} mm per titik pada 2019, lalu {angka(b['hujan_mm'])} mm pada 2022. Biasanya {angka(a['hujan_mm'] / a['pct_normal'] * 100)} mm. "
             f"Jawa mengalami ayunan serupa, dari {angka(jawa[2019]['pct_normal'])}% ke {angka(jawa[2022]['pct_normal'])}%.",
-            "rencana tanam dan pengelolaan embung di wilayah ini tidak bisa bertumpu pada angka rata-rata. Tahun basah adalah kesempatan menampung air untuk tahun kering berikutnya.",
+            "petani di sini tidak bisa hanya berpatokan pada hujan rata-rata, karena tiap tahun bisa jauh berbeda. Saat hujan berlebih, airnya sebaiknya ditampung di embung untuk persiapan tahun kering.",
             "Batasan: hujan normalnya kecil, jadi selisih sedikit saja menghasilkan persentase yang besar.")
 
 
@@ -246,7 +246,7 @@ def insight_model(model: dict, dasar_model: dict) -> None:
             f"Dari {angka(kering)} bulan kering di data uji, model menangkap {angka(m[0][0])}. Model menebak normal pada {angka(tebak_normal)}% kasus, padahal yang benar-benar normal {angka(nyata_normal)}%. "
             f"Macro-F1 model {angka(model['macro_f1'] * 100, 1)}, tebakan sederhana {angka(dasar_model['macro_f1'] * 100, 1)}.",
             ("hasil ini menunjukkan ada pola yang bisa dipelajari, tetapi tetap perlu didampingi prakiraan BMKG." if menang else
-             "model ini belum layak dipakai untuk peringatan dini. Kesalahan yang paling merugikan adalah menyebut normal ketika bulan depan ternyata kering, karena petani tidak sempat bersiap."),
+             "model ini masih belum cukup baik untuk dipertimbangkan sebagai alat peringatan dini. Kalau model menebak normal padahal bulan depan kering, petani tidak sempat mempersiapkan diri."),
             f"Batasan: data latih hanya 2016–2022, {angka(model['n_latih'])} bulan-provinsi, dan provinsi yang berdekatan cenderung mirip.")
 
 
