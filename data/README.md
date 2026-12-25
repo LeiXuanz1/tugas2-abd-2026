@@ -63,14 +63,14 @@ tugas2-abd-2026/
 | 1. `unduhan/` | ZIP asli dari Mendeley dan hasil ekstraknya | Data Backend (@Xwafcode), manual, sekali saja | ❌ |
 | 2. `external/` | `indeks_iklim.csv` (ONI + DMI) | @LeiXuanz1 & @Xwafcode, dari tabel NOAA CPC (diverifikasi manual) | ✅ |
 | 3. `sumber/` | 10 file tahunan + file referensi, disalin dari `unduhan/` | Langkah A, atau `pipeline.py --unduh` dari HF Datasets | ❌ |
-| 4. `raw/`, `bersih/`, `ditolak/`, `agregat/`, `manifest.json` | Hasil olahan | `python src/pipeline.py` dan `python src/model.py` | ❌ |
+| 4. `raw/`, `bersih/`, `ditolak/`, `agregat/`, `manifest.json` | Hasil olahan | `python -m src.pipeline` dan `python -m src.model` | ❌ |
 
-Folder 3 dan 4 juga disimpan di repo **HuggingFace Datasets** tim (`<akun-hf>/agroklimat-indonesia`) dengan nama folder yang sama. Folder 3 dipakai agar mesin CI, yang selalu mulai dari kosong, bisa mengunduh sumber data. Folder `bersih/` dan `agregat/` dibaca langsung oleh dashboard di Streamlit Community Cloud lewat `hf://`:
+Folder 3 dan 4 juga disimpan di repo **HuggingFace Datasets** tim (`theworldisugly/agroklimat-indonesia`) dengan nama folder yang sama. Folder 3 dipakai agar mesin CI, yang selalu mulai dari kosong, bisa mengunduh sumber data. Folder `agregat/` dibaca langsung oleh dashboard di Streamlit Community Cloud lewat `hf://`:
 
 ```text
-<akun-hf>/agroklimat-indonesia      (HuggingFace Datasets)
+theworldisugly/agroklimat-indonesia      (HuggingFace Datasets)
 ├── sumber/          ← sama dengan data/sumber/   (diunggah sekali di langkah A)
-├── bersih/          ← sama dengan data/bersih/   (diunggah setelah pipeline; dibaca dashboard untuk drill-down)
+├── bersih/          ← sama dengan data/bersih/   (diunggah setelah pipeline; tersedia untuk analisis lanjutan)
 └── agregat/         ← sama dengan data/agregat/  (diunggah setelah pipeline; dibaca dashboard)
 ```
 
@@ -94,7 +94,7 @@ cp "$SRC"/metadata/indicator_definitions.csv                    data/sumber/refe
 cp "$SRC"/data/processed/agroclimate_with_indicators.parquet    data/sumber/referensi/
 
 hf auth login                      # token dari huggingface.co/settings/tokens (akses write)
-hf upload <akun-hf>/agroklimat-indonesia data/sumber sumber --repo-type dataset
+hf upload theworldisugly/agroklimat-indonesia data/sumber sumber --repo-type dataset
 ```
 
 ### B. File indeks iklim: ONI (ENSO) dan DMI (IOD)
@@ -132,18 +132,19 @@ tahun,bulan,oni,dmi
 
 ```bash
 pip install -r requirements.txt
+pip install huggingface_hub        # hanya untuk --unduh dan perintah hf
 
-python src/pipeline.py --unduh     # unduh folder sumber/ dari HF Datasets ke data/sumber/
-python src/pipeline.py             # proses tahun yang baru/berubah: raw -> bersih (+ditolak) -> agregat
-python src/pipeline.py --paksa     # proses ulang semua tahun
-python src/pipeline.py --mulai 2019 --sampai 2019   # reproduksi kecil satu tahun
-python src/model.py                # latih model prakiraan -> agregat/prediksi_bulanan.parquet, metrik_model.parquet
+python -m src.pipeline --unduh     # unduh folder sumber/ dari HF Datasets ke data/sumber/
+python -m src.pipeline             # proses tahun yang baru/berubah: raw -> bersih (+ditolak) -> agregat
+python -m src.pipeline --paksa     # proses ulang semua tahun
+python -m src.pipeline --mulai 2019 --sampai 2019   # reproduksi kecil satu tahun
+python -m src.model                # latih model prakiraan -> agregat/prediksi_bulanan.parquet, metrik_model.parquet
 
 python -m pytest -q                # semua test di tests/
 
 # publikasikan hasil olahan agar bisa dibaca dashboard lewat hf://
-hf upload <akun-hf>/agroklimat-indonesia data/bersih  bersih  --repo-type dataset
-hf upload <akun-hf>/agroklimat-indonesia data/agregat agregat --repo-type dataset
+hf upload theworldisugly/agroklimat-indonesia data/bersih  bersih  --repo-type dataset
+hf upload theworldisugly/agroklimat-indonesia data/agregat agregat --repo-type dataset
 ```
 
 Hasilnya tersimpan di folder 4 (lihat **Struktur Folder Dataset** di atas).
@@ -184,7 +185,7 @@ python -c "import duckdb; print(duckdb.sql(\"SELECT COUNT(*), COUNT(DISTINCT gri
 | `island_group` | Utf8 | Kelompok pulau (7); 2 titik Kep. Aru salah label, dikoreksi di pipeline |
 | `elevation_m` | Float64 | Ketinggian (m dpl) |
 
-### Bersih (`data/bersih/`): yang dibaca dashboard
+### Bersih (`data/bersih/`): data harian hasil validasi
 
 | Nama Kolom | Tipe Data | Deskripsi Makna Bisnis |
 |------------|:---------:|------------------------|
